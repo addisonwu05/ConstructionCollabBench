@@ -6,7 +6,7 @@ size and only the cut changes (a 3x3 and a 10x10 of the same board, like a 100- 
 The five boards, from easiest to hardest to assemble by eye (BOARDS):
   landscape  a simple painted scene (sky, sun, mountains, lake, house, trees)
   abstract   random overlapping shapes, lines and stripes in random colours
-  tokyo      a photo of a busy Tokyo street at night (ccb/photos/tokyo.jpg; the same picture for
+  tokyo      a photo of a busy Tokyo street at night (ccb/photos/tokyo.png; the same picture for
              every seed, only the cut changes): signs and crowds everywhere, much of it alike
   camo       camouflage: blobs of four murky, similar colours, the same everywhere
   splats     paint splats, drips and spray flung onto pale paper: what's on a piece tells you
@@ -29,7 +29,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 
-PHOTOS = {"tokyo": Path(__file__).parent / "photos" / "tokyo.jpg"}  # boards that are photos, by name
+PHOTOS = {"tokyo": Path(__file__).parent / "photos" / "tokyo.png"}  # boards that are photos, by name (square crops)
 
 
 def make_image(source: str, width: int, height: int, seed: int) -> Image.Image:

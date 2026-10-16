@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from .recorder import Recorder
-from .world import ROTATION_WORDS, Event, World
+from .world import Event, World
 
 class FatalDecisionError(Exception):
     """A model call that can never succeed (bad request, credentials, billing, a history the API rejects):
@@ -108,7 +108,7 @@ class Timing:
 
 @dataclass
 class Limits:
-    time_limit: float = 3600.0  # seconds on the runtime's clock
+    time_limit: float | None = 3600.0  # seconds on the runtime's clock; None: no cutoff
     max_decisions: int = 2000  # model calls across all agents
     max_cost: float | None = None  # USD, summed from Decision.info["cost"]
 
@@ -233,7 +233,7 @@ class _Core:
         lines = [f"[t = {t:.1f}s]"] + st.notes
         others = [a for a in self.agents if a != agent]
         if st.last_obs is None:
-            tipped = f"The pieces have just been tipped out of the box into a pile on the table: shuffled, {ROTATION_WORDS[w.rotation]}."
+            tipped = w.tipped_out()
             if others:
                 who = ", ".join(others[:-1]) + (" and " if len(others) > 1 else "") + others[-1]
                 lines.append(f"{tipped} {who} {'is' if len(others) == 1 else 'are'} at the table with you.")
@@ -249,17 +249,12 @@ class _Core:
             for e in events:
                 lines.append(f"  {e.t:6.1f}s  {e.describe(agent, L)}")
                 if e.kind == "show":
-                    out += ["\n".join(lines), w.puzzle.table_image(e.data["units"], label=L)]
+                    out += ["\n".join(lines), w.show_picture(e, L)]
                     lines = []
             if others:
                 lines.append("Right now: " + "; ".join(f"{o}: {self._activity(o, t, agent) or 'idle'}" for o in others) + ".")
-        spot = [L(p) for p in w.loose_in(f"spot:{agent}")]
-        piles = "".join(f', "{a[5:]}" pile: {len(w.loose_in(a))}' for a in w.shared_areas()[1:] if w.loose_in(a))
         notes = f" Whiteboard: {len(w.notes)} note(s)." if w.allowed("read_whiteboard") and others else ""
-        lines.append(
-            f"Puzzle: {len(w.board)}/{w.puzzle.n} pieces in. Common pile: {len(w.loose_in('common'))} pieces{piles}. "
-            f"Your spot: {', '.join(spot) if spot else 'empty'}.{notes}"
-        )
+        lines.append(w.status(agent) + notes)
         out.append("\n".join(lines))
         return out
 
@@ -279,20 +274,21 @@ class _Core:
         w, args = self.world, action.args
         L = w.labeler(viewer)
 
-        def piece(key: str) -> str:
+        def piece(key: str) -> str:  # (jigsaw actions only)
             pid = w._one(args.get(key, ""), actor)
             return L(pid) if pid in w.puzzle.pieces else "a piece"
 
-        if action.name == "inspect":
+        jigsaw = getattr(w, "game", "jigsaw") == "jigsaw"
+        if action.name == "inspect" and jigsaw:
             return f"looking closely at {piece('piece')}"
-        if action.name == "turn":
+        if action.name == "turn" and jigsaw:
             return f"turning {piece('piece')}"
-        if action.name == "try_fit":
+        if action.name == "try_fit" and jigsaw:
             return f"trying {piece('piece')} against {piece('other')}"
         if action.name == "give":
             to = str(args.get("to", "")).strip()
-            return f"handing pieces to {'you' if to.lower() == viewer.lower() else to or 'someone'}"
-        return VISIBLE_DOING.get(action.name, "busy")
+            return f"{w.doing.get('give', 'handing pieces to')} {'you' if to.lower() == viewer.lower() else to or 'someone'}"
+        return w.doing.get(action.name) or VISIBLE_DOING.get(action.name, "busy")
 
     # ---- think -------------------------------------------------------------------------------
 
@@ -440,10 +436,7 @@ class _Core:
             "stop_reason": self.stop_reason,
             "complete": w.complete(),
             "time_s": round(self.now, 1),
-            "pieces_in": len(w.board),
-            "pieces_correct": w.n_correct(),
-            "pieces_total": w.puzzle.n,
-            "upright": w.n_correct(0) == w.n_correct(),  # lying as on the box, not turned round as a whole
+            **w.progress(),
             "model_calls": self.decisions,
             "cost_usd": round(self.cost, 4),
             "team": {k: r1(v) for k, v in sorted(team.items())},
@@ -503,7 +496,7 @@ class SimRuntime(_Core):
             while self.stop_reason is None:
                 while self.queue and self.stop_reason is None and self._safe(self.queue[0][0]):
                     t, _, _, kind, agent, payload = heapq.heappop(self.queue)
-                    if t > self.limits.time_limit:
+                    if self.limits.time_limit is not None and t > self.limits.time_limit:
                         self.now = self.limits.time_limit  # the clock ran all the way to the limit
                         self._stop("time_limit")
                         break

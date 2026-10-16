@@ -8,6 +8,7 @@ the replay can show exactly what each agent saw.
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 from PIL import Image
@@ -26,8 +27,8 @@ class Recorder:
     def log(self, kind: str, **data) -> None:
         record = {"kind": kind, **data}
         self.records.append(record)
-        if self._fh:
-            self._fh.write(json.dumps(record, default=str) + "\n")
+        if self._fh:  # on file, each line also says when it was written (real time), for wall-clock accounting
+            self._fh.write(json.dumps({**record, "wall": round(time.time(), 3)}, default=str) + "\n")
             self._fh.flush()
         if self.echo:
             line = self.pretty(record)

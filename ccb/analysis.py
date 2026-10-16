@@ -3,6 +3,11 @@
   python -m ccb.analysis runs/<run-dir>
 
 Outcome
+  scores                  partial credit as the run ended (see ccb/scores.py): pieces in, pieces right (and
+                          upright), correctly joined neighbours (neighbour_accuracy), largest section, pieces
+                          in sections of 2+ / 3+
+  scores_at               the same at fixed moments (30 s, 1 min, 2 min, 5 min, ... 1 h) up to the end, so runs
+                          with different cutoffs, or none, can be compared at any cutoff afterwards
   score_groups_2 / _3     pieces counted the way puzzle competitions score unfinished puzzles: pieces in
                           assembled sections of at least 2 (USAJPA) or 3 (WJPF), wherever a section lies: in
                           its right place, shifted or turned in the frame, or joined off the board. (Placed
@@ -42,6 +47,8 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from .scores import scores, scores_at
+
 QUESTION_WINDOW_S = 30.0
 HANDOVER_SLACK_S = 5.0
 
@@ -77,6 +84,49 @@ def _where(state: dict | None) -> tuple:
     if not state:
         return None, None
     return state.get("at"), _cell(state["cell"]) if state.get("cell") is not None else None
+
+
+def conversation(acts: list[tuple[int, dict]], decided_on: dict[int, int | None]) -> dict:
+    """Measures of talk that don't depend on what's on the table (the brick analysis uses them too): utterances
+    overlapping in time, questions put to one person and answered, gives with no words. `acts` are (log position,
+    action record); `decided_on` maps an action's position to the position of the observation it was decided on."""
+    says = [(pos, a) for pos, a in acts if a["name"] == "say" and a["ok"]]
+    overlaps = sum(
+        1
+        for i, (_, x) in enumerate(says)
+        for _, y in says[i + 1 :]
+        if x["agent"] != y["agent"] and x["start"] < y["t"] and y["start"] < x["t"]
+    )
+    questions, answered = 0, 0
+    for qpos, q in says:
+        to = q["details"].get("to") or []
+        if len(to) != 1 or "?" not in q["args"].get("message", ""):
+            continue
+        questions += 1
+        target, asker = to[0], q["agent"]
+        for pos, a in acts:
+            if pos <= qpos or a["agent"] != target or not a["ok"]:
+                continue
+            # A reply counts only if it was decided after hearing the question: on an observation logged after
+            # the question (so it included it), or, for logs without observations, by time.
+            looked, t_dec = decided_on.get(pos), a.get("t_obs")
+            heard = looked > qpos if looked is not None else t_dec is not None and t_dec >= q["t"]
+            if not heard or (t_dec is not None and t_dec > q["t"] + QUESTION_WINDOW_S):
+                continue
+            d = a["details"]
+            if (a["name"] == "say" and (asker in (d.get("to") or []) or not d.get("to"))) or (a["name"] == "give" and d.get("to") == asker):
+                answered += 1
+                break
+    gives = [a for _, a in acts if a["name"] == "give" and a["ok"]]
+    wordless = sum(
+        1
+        for g in gives
+        if not any(
+            s["agent"] == g["agent"] and s["start"] <= g["t"] + HANDOVER_SLACK_S and s["t"] >= g["start"] - HANDOVER_SLACK_S
+            for _, s in says
+        )
+    )
+    return {"says": says, "gives": gives, "overlapping_speech": overlaps, "questions": questions, "answered": answered, "wordless": wordless}
 
 
 def analyze(records: list[dict], homes: dict[str, tuple[int, int]], rows: int, cols: int) -> dict:
@@ -218,42 +268,9 @@ def analyze(records: list[dict], homes: dict[str, tuple[int, int]], rows: int, c
                 moves[judge(pid, to, changes.get(pid, {}).get("rot", 0))] += 1
     failed = Counter(a["details"].get("reason") for a in actions if not a["ok"] and a["details"].get("reason"))
 
-    says = [(pos, a) for pos, a in acts if a["name"] == "say" and a["ok"]]
-    overlaps = sum(
-        1
-        for i, (_, x) in enumerate(says)
-        for _, y in says[i + 1 :]
-        if x["agent"] != y["agent"] and x["start"] < y["t"] and y["start"] < x["t"]
-    )
-    questions, answered = 0, 0
-    for qpos, q in says:
-        to = q["details"].get("to") or []
-        if len(to) != 1 or "?" not in q["args"].get("message", ""):
-            continue
-        questions += 1
-        target, asker = to[0], q["agent"]
-        for pos, a in acts:
-            if pos <= qpos or a["agent"] != target or not a["ok"]:
-                continue
-            # A reply counts only if it was decided after hearing the question: on an observation logged after
-            # the question (so it included it), or, for logs without observations, by time.
-            looked, t_dec = decided_on.get(pos), a.get("t_obs")
-            heard = looked > qpos if looked is not None else t_dec is not None and t_dec >= q["t"]
-            if not heard or (t_dec is not None and t_dec > q["t"] + QUESTION_WINDOW_S):
-                continue
-            d = a["details"]
-            if (a["name"] == "say" and (asker in (d.get("to") or []) or not d.get("to"))) or (a["name"] == "give" and d.get("to") == asker):
-                answered += 1
-                break
-    gives = [a for a in actions if a["name"] == "give" and a["ok"]]
-    wordless = sum(
-        1
-        for g in gives
-        if not any(
-            s["agent"] == g["agent"] and s["start"] <= g["t"] + HANDOVER_SLACK_S and s["t"] >= g["start"] - HANDOVER_SLACK_S
-            for _, s in says
-        )
-    )
+    talk = conversation(acts, decided_on)
+    says, gives = talk["says"], talk["gives"]
+    overlaps, questions, answered, wordless = talk["overlapping_speech"], talk["questions"], talk["answered"], talk["wordless"]
     inspectors = defaultdict(set)
     for a in actions:
         if a["name"] == "inspect" and a["ok"] and a["details"].get("piece"):
@@ -267,6 +284,8 @@ def analyze(records: list[dict], homes: dict[str, tuple[int, int]], rows: int, c
     complete = bool(end and end["summary"].get("complete"))
 
     return {
+        "scores": scores(final, homes, rows, cols),
+        "scores_at": scores_at(records, homes, rows, cols),
         "score_groups_2": sum(len(s) for s in sections),
         "score_groups_3": sum(len(s) for s in sections if len(s) >= 3),
         "score_border": sum(len(s) for s in sections if s & edge),

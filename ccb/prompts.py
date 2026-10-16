@@ -14,19 +14,9 @@ def _join(names: list[str]) -> str:
     return ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + names[-1]
 
 
-def system_prompt(name: str, world: World, sees_box: bool = True, only: list[str] | None = None) -> str:
-    p = world.puzzle
-    others = [a for a in world.agents if a != name]
-    offered = {t["name"] for t in tools_for(world, name, only, sees_box)}  # what this person can actually do
-    talk, board = "say" in offered, bool(offered & BOARD_ACTIONS)
-
-    lines = [
-        f"You are {name}. "
-        + (f"You and {_join(others)} are doing a jigsaw puzzle together at a table" if others else "You are doing a jigsaw puzzle at a table")
-        + f": {p.rows} x {p.cols} = {p.n} pieces.",
-        "",
-        "How it works",
-    ]
+def _how_it_works(world, others: list[str], talk: bool, board: bool, things: str = "pieces") -> list[str]:
+    """The rules of the table, the same whatever is on it: no turns, tools, talking, the whiteboard, waiting."""
+    lines = []
     if others:
         lines.append(
             "- There are no turns. Everyone acts at once and the world keeps going while you think: the longer you "
@@ -45,7 +35,7 @@ def system_prompt(name: str, world: World, sees_box: bool = True, only: list[str
             "`to`; the others still hear it."
         )
     elif others:
-        lines.append("- In this game nobody talks or writes anything down. You can still see what everyone does, point at things, hold pieces up and hand pieces over.")
+        lines.append(f"- In this game nobody talks or writes anything down. You can still see what everyone does, point at things, hold {things} up and hand {things} over.")
     if board:
         room = (
             f" It only has room for {world.board_last} note{'s' if world.board_last != 1 else ''}: writing a new one wipes the oldest."
@@ -62,7 +52,26 @@ def system_prompt(name: str, world: World, sees_box: bool = True, only: list[str
             + ("said, shown or pointed out to you (or to everyone)" if talk else "shown or pointed out to you (or to everyone)")
             + " or you're handed something."
         )
-    lines += ["- Every response needs at least one tool call.", "", "The table"]
+    return lines + ["- Every response needs at least one tool call."]
+
+
+def system_prompt(name: str, world: World, sees_box: bool = True, only: list[str] | None = None) -> str:
+    if getattr(world, "game", "jigsaw") == "bricks":
+        return brick_system_prompt(name, world, sees_box, only)
+    p = world.puzzle
+    others = [a for a in world.agents if a != name]
+    offered = {t["name"] for t in tools_for(world, name, only, sees_box)}  # what this person can actually do
+    talk, board = "say" in offered, bool(offered & BOARD_ACTIONS)
+
+    lines = [
+        f"You are {name}. "
+        + (f"You and {_join(others)} are doing a jigsaw puzzle together at a table" if others else "You are doing a jigsaw puzzle at a table")
+        + f": {p.rows} x {p.cols} = {p.n} pieces.",
+        "",
+        "How it works",
+    ]
+    lines += _how_it_works(world, others, talk, board)
+    lines += ["", "The table"]
     lines.append(f"- The pieces start in a common pile: shuffled, {ROTATION_WORDS[world.rotation]}. Everything on the table is in plain view.")
     if world.labels == "private":
         example = world.labeler(name)(sorted(p.pieces)[min(6, p.n - 1)])
@@ -292,13 +301,14 @@ SOCIAL = {"give", "point", "show", "wait"}  # pointless alone
 
 def tools_for(world: World, name: str, only: list[str] | None = None, sees_box: bool = True) -> list[dict]:
     """The tools this person has in this game (`only`: a team file's allow-list)."""
+    every = BRICK_TOOLS if getattr(world, "game", "jigsaw") == "bricks" else TOOLS
     if only is not None:
-        unknown = set(only) - {t["name"] for t in TOOLS}
+        unknown = set(only) - {t["name"] for t in every}
         if unknown:
-            raise ValueError(f"{name}: unknown tool(s) {sorted(unknown)}; tools are {[t['name'] for t in TOOLS]}")
+            raise ValueError(f"{name}: unknown tool(s) {sorted(unknown)}; tools are {[t['name'] for t in every]}")
     solo = len(world.agents) == 1
     keep = []
-    for t in TOOLS:
+    for t in every:
         n = t["name"]
         if not world.allowed(n) or (solo and (n in SOCIAL or n in TALK_ACTIONS or n in BOARD_ACTIONS)):
             continue
@@ -312,9 +322,12 @@ def tools_for(world: World, name: str, only: list[str] | None = None, sees_box: 
 
 def fill(template: str, name: str, world: World, default: str) -> str:
     """Fill a custom prompt's placeholders. Plain replacement: braces anywhere else are left alone."""
-    p = world.puzzle
     others = [a for a in world.agents if a != name]
-    values = {"name": name, "others": _join(others) if others else "nobody", "rows": p.rows, "cols": p.cols, "n": p.n, "default": default}
+    values = {"name": name, "others": _join(others) if others else "nobody", "default": default}
+    if getattr(world, "game", "jigsaw") == "bricks":
+        values |= {"studs": world.model.studs, "rows": world.model.studs, "cols": world.model.studs, "n": len(world.model.bricks)}
+    else:
+        values |= {"rows": world.puzzle.rows, "cols": world.puzzle.cols, "n": world.puzzle.n}
     for key, value in values.items():
         template = template.replace("{" + key + "}", str(value))
     return template
@@ -329,3 +342,186 @@ def prompt_for(
     if append:
         text += "\n\n" + fill(append, name, world, default).strip()
     return text
+
+
+# ---- the brick game ---------------------------------------------------------------------------------
+
+
+def _a(n: int) -> str:
+    return "an" if str(n).startswith("8") or n in (11, 18) else "a"
+
+
+def brick_system_prompt(name: str, world, sees_box: bool = True, only: list[str] | None = None) -> str:
+    """The jigsaw's prompt (system_prompt) with the brick table and the model in place of the pieces and the
+    puzzle. Like it, it says what the situation is and what people can do, never how to go about it."""
+    m = world.model
+    others = [a for a in world.agents if a != name]
+    offered = {t["name"] for t in tools_for(world, name, only, sees_box)}
+    talk, board = "say" in offered, bool(offered & BOARD_ACTIONS)
+    last = chr(64 + m.studs)
+
+    lines = [
+        f"You are {name}. "
+        + (f"You and {_join(others)} are building a brick model together at a table" if others else "You are building a brick model at a table")
+        + f": {len(m.bricks)} bricks on {_a(m.studs)} {m.studs} x {m.studs} baseplate.",
+        "",
+        "How it works",
+    ]
+    lines += _how_it_works(world, others, talk, board, things="bricks")
+    lines += ["", "The table"]
+    lines.append("- The bricks start in a common pile. Everything on the table is in plain view. The box held exactly the bricks the model takes, no spares.")
+    lines.append(
+        "- Bricks of one kind (the same size and colour) are all alike, so a kind goes by one id, the number under its "
+        "picture in a pile, and a pile shows how many of each kind it holds: 3 ×10 is ten of brick 3. To take, put or "
+        "give bricks, say which kinds and how many of each."
+    )
+    if world.labels == "private":
+        example = world.labeler(name)(next(iter(world.kinds)))
+        lines.append(
+            f"- The brick ids you see (like {example}) are your own numbers for the kinds. The others see the same bricks "
+            "under different numbers of their own, so a number you use means nothing to them."
+        )
+    if others:
+        spot_rule = (
+            "nobody else can take bricks from your spot"
+            if not world.open_spots
+            else "others can take bricks from your spot too, though everyone sees who took what"
+        )
+        numbered = "; new piles get numbers" if world.comms == "none" else ""
+        lines.append(
+            f"- You have your own spot in front of you. Pull bricks there to have them to hand (`take`); {spot_rule}. You "
+            "can hand bricks to someone (`give`), or move them to the common pile or to another pile on the table, "
+            f"which anyone can start (`put`{numbered})."
+            + ((" If you want bricks that are in someone else's spot, ask them." if talk else " If you want bricks that are in someone else's spot, you'll have to get that across without words.") if not world.open_spots else "")
+        )
+    else:
+        lines.append("- You have a spot in front of you to keep bricks to hand (`take`), and you can move bricks into other piles on the table (`put`).")
+    lines.append(
+        "- You can use any brick that is in a shared pile or "
+        + ("in your own spot" if others and not world.open_spots else "in a spot")
+        + ": put it on the model"
+        + (", point at it or hold it up for everyone to see." if others else ".")
+    )
+    box = (
+        "The box is in your first message (and you can look at it again any time): the finished model from the front, "
+        "from the back and from above."
+        if sees_box
+        else "You haven't seen the box" + (", but the others may have." if others else ".")
+    )
+    lines += [
+        "",
+        "The model",
+        f"- {box} It's built on {_a(m.studs)} {m.studs} x {m.studs} baseplate whose studs are named like a chessboard: letters A to "
+        f"{last} from left to right as seen from the front, and numbers 1 to {m.studs} from the front edge to the back. "
+        "Layer 1 is on the baseplate, layer 2 on top of that, and so on.",
+        "- To put a brick on, say the stud under its corner nearest A1 and which way it runs: turn 0, long side left to "
+        "right (along the letters), or turn 1, long side front to back (along the numbers). It's pressed straight down "
+        "and stops on the highest brick under any part of it, held by its studs even where it hangs out over a gap.",
+        "- Nothing can be pushed in under a brick afterwards, so order matters: whatever goes under something that hangs "
+        "out over it has to go in first.",
+        "- Any brick snaps onto any studs, so nothing tells you whether a brick is where it should be"
+        + (": check against the box." if sees_box else ".")
+        + " Anyone can take a brick off the model, into their own spot, as long as nothing sits on it.",
+        "- The model is done when it matches the box exactly: every place the box has a brick filled with the right "
+        "colour, and nothing anywhere else. Bricks of one kind are interchangeable, and any bricks that fill the same "
+        "places with the same colours will do.",
+        "",
+    ]
+    costs = [f"{what} {world.cost_text(action)}" for action, what in BRICK_COST_WORDS if action in offered]
+    tail = []
+    if talk:
+        speech = world.cost_text("say")
+        tail.append("Speaking takes " + (f"{speech}." if speech == "no time" else f"as long as saying it out loud ({speech})."))
+    if "write_note" in offered:
+        tail.append(f"Writing on the whiteboard takes {world.cost_text('write_note')}.")
+    lines.append("Time costs: " + ", ".join(costs) + ". " + " ".join(tail))
+    if others:
+        lines += ["", "How you organize yourselves is up to you."]
+    return "\n".join(lines).strip()
+
+
+BRICK_COST_WORDS = [
+    ("look_at_table", "looking over the table"),
+    ("look_at_model", "at the model"),
+    ("look_at_box", "at the box"),
+    ("take", "taking"),
+    ("put", "putting"),
+    ("give", "giving"),
+    ("point", "pointing"),
+    ("show", "holding bricks up"),
+    ("place", "putting a brick on"),
+    ("remove", "taking one off"),
+    ("read_whiteboard", "reading the whiteboard"),
+]
+BRICK_ID = {"type": "string", "description": "A brick id: the number under its picture in a pile."}
+BRICKS = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {"brick": BRICK_ID, "count": {"type": "integer", "description": "How many bricks of that kind."}},
+        "required": ["brick", "count"],
+        "additionalProperties": False,
+    },
+    "description": "Which kinds of brick, and how many of each.",
+}
+_SAME = {t["name"]: t for t in TOOLS}
+BRICK_TOOLS = [
+    _tool(
+        "look_at_table",
+        "Look over the loose bricks ({cost}): a picture of each pile or spot, one brick of each kind with its id and how "
+        "many of it there are.",
+        _SAME["look_at_table"]["input_schema"]["properties"],
+    ),
+    _tool(
+        "look_at_model",
+        "Look at the model being built ({cost}): a picture of it from one side or from above, with the baseplate's letters "
+        "and numbers, and a list of every brick on it, layer by layer.",
+        {"view": {"type": "string", "enum": ["front", "right", "back", "left", "top"], "description": "Which side to look from; top is from above."}},
+    ),
+    _tool("look_at_box", "Look at the box again ({cost}): the finished model from the front, from the back and from above."),
+    _SAME["read_whiteboard"],
+    _tool("take", "Pull bricks over to your own spot from the shared piles, the common pile first ({cost}).", {"bricks": BRICKS}),
+    _tool(
+        "put",
+        "Move bricks from your spot (or else from a shared pile) to a shared pile ({cost}). A new pile name starts a new pile.",
+        {"bricks": BRICKS, "pile": _SAME["put"]["input_schema"]["properties"]["pile"]},
+    ),
+    _tool(
+        "give",
+        "Hand bricks to someone, from your spot (or else from a shared pile); they land in that person's spot ({cost}).",
+        {"bricks": BRICKS, "to": _SAME["give"]["input_schema"]["properties"]["to"]},
+    ),
+    _tool(
+        "point",
+        "Point at a stud of the baseplate or a kind of brick so others see what you mean ({cost}).",
+        {"at": {"type": "string", "description": 'A stud such as "C2" (or "C2 layer 3"), or a brick id.'}, "to": TO},
+    ),
+    _tool(
+        "show",
+        "Hold up a brick of up to 4 kinds (from your spot or a shared pile) so everyone sees them ({cost}).",
+        {"bricks": {"type": "array", "items": BRICK_ID, "description": "Brick ids."}, "to": TO},
+    ),
+    _tool(
+        "place",
+        "Put a brick on the model ({cost}), from your spot or else from a shared pile. It's pressed straight down with "
+        "its corner nearest A1 on the given stud and stops on the highest brick under any part of it. Fails if no "
+        "brick of that kind is within reach, or it would hang off the edge of the baseplate.",
+        {
+            "brick": BRICK_ID,
+            "at": {"type": "string", "description": 'The stud under the brick\'s corner nearest A1, such as "C2".'},
+            "turn": {"type": "integer", "enum": [0, 1], "description": "0: long side left to right (along the letters); 1: long side front to back (along the numbers)."},
+        },
+    ),
+    _tool(
+        "remove",
+        "Take a brick off the model into your spot ({cost}). Only a brick with nothing on it comes off.",
+        {
+            "at": {"type": "string", "description": 'Any stud the brick covers, such as "C2".'},
+            "layer": {"type": "integer", "description": "The brick's layer, 1 = on the baseplate; 0 for whichever brick is on top there."},
+        },
+    ),
+    _SAME["say"],
+    _SAME["write_note"],
+    _SAME["edit_note"],
+    _SAME["wait"],
+]

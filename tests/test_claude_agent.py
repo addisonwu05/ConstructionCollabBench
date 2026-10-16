@@ -203,16 +203,7 @@ class FakeAPI:
         if kind == "empty":
             return msg
         pid = f"P{rng.randint(1, 9):02d}"
-        options = [
-            [("look_at_table", {"where": "everything"})],
-            [("say", {"message": "I'll start on the top edge.", "to": []}), ("take", {"pieces": [pid]})],
-            [("take", {"pieces": [pid]}), ("place", {"piece": pid, "row": rng.randint(0, 2), "col": rng.randint(0, 2), "turns": rng.randint(0, 3)})],
-            [("write_note", {"text": "top edge: me"})],
-            [("say", {"message": "Ben, do you have the sun?", "to": ["Ben"]}), ("wait", {"seconds": 20})],
-            [("look_at_puzzle", {}), ("inspect", {"piece": pid})],
-            [("point", {"at": "r1c1", "to": ["Cleo"]}), ("show", {"pieces": [pid], "to": []})],
-            [("look_at_box", {}), ("read_whiteboard", {})],
-        ]
+        options = self.options(rng, pid)
         content = [{"type": "thinking", "thinking": f"thinking summary {n}", "signature": f"sig{n}"}]
         if kind == "fallback":
             content.insert(0, {"type": "fallback", "from": {"model": body["model"]}, "to": {"model": FALLBACK_MODEL}, "trigger": {"type": "refusal", "category": "cyber"}})
@@ -231,6 +222,20 @@ class FakeAPI:
         if kind != "max_tokens":
             msg["stop_reason"] = "tool_use" if content[-1]["type"] == "tool_use" else "end_turn"
         msg["content"] = content
+        return msg
+
+    def options(self, rng, pid: str) -> list:
+        """What a scripted turn can do: one of these batches of tool calls."""
+        return [
+            [("look_at_table", {"where": "everything"})],
+            [("say", {"message": "I'll start on the top edge.", "to": []}), ("take", {"pieces": [pid]})],
+            [("take", {"pieces": [pid]}), ("place", {"piece": pid, "row": rng.randint(0, 2), "col": rng.randint(0, 2), "turns": rng.randint(0, 3)})],
+            [("write_note", {"text": "top edge: me"})],
+            [("say", {"message": "Ben, do you have the sun?", "to": ["Ben"]}), ("wait", {"seconds": 20})],
+            [("look_at_puzzle", {}), ("inspect", {"piece": pid})],
+            [("point", {"at": "r1c1", "to": ["Cleo"]}), ("show", {"pieces": [pid], "to": []})],
+            [("look_at_box", {}), ("read_whiteboard", {})],
+        ]
         return msg
 
     @staticmethod
@@ -422,3 +427,38 @@ def test_system_prompt_and_tools_follow_the_rules_of_the_game():
     text = system_prompt("Ada", solo)
     assert "puzzle together at a table" not in text and "organize" not in text and "doing a jigsaw puzzle at a table" in text
     assert not {"say", "give", "wait", "point", "show"} & {t["name"] for t in tools_for(solo, "Ada")}
+
+
+class FakeBrickAPI(FakeAPI):
+    """The same API and checks, with turns that play the brick game."""
+
+    def options(self, rng, pid: str) -> list:
+        k, stud = str(rng.randint(1, 6)), f"{chr(65 + rng.randint(0, 2))}{rng.randint(1, 3)}"  # room for any brick from there
+        return [
+            [("look_at_table", {"where": "everything"})],
+            [("say", {"message": "I'll do the stairs.", "to": []}), ("take", {"bricks": [{"brick": k, "count": 2}]})],
+            [("take", {"bricks": [{"brick": k, "count": 1}]}), ("place", {"brick": k, "at": stud, "turn": rng.randint(0, 1)})],
+            [("look_at_model", {"view": rng.choice(["front", "top"])}), ("remove", {"at": stud, "layer": 0})],
+            [("point", {"at": stud, "to": ["Cleo"]}), ("show", {"bricks": [k], "to": []})],
+            [("look_at_box", {}), ("write_note", {"text": "stairs: me"})],
+            [("say", {"message": "Ben, any white ones?", "to": ["Ben"]}), ("wait", {"seconds": 20})],
+        ]
+
+
+def test_claude_plays_the_brick_game_by_the_api_rules():
+    from ccb.bricks import generate
+    from ccb.brickworld import BrickWorld
+
+    api = FakeBrickAPI(seed=5)
+    world = BrickWorld(generate(6, 1, design="pyramid"), PEOPLE, seed=1)
+    client = anthropic.AsyncAnthropic(
+        api_key="test", max_retries=0, http_client=anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(api.handler))
+    )
+    agents = [ClaudeAgent(n, world, client) for n in PEOPLE]
+    summary = asyncio.run(SimRuntime(world, agents, limits=Limits(time_limit=200), recorder=Recorder(None)).run())
+    assert api.errors == []
+    first = agents[0].messages[0]["content"]
+    assert first[0]["text"] == "The picture on the box:" and first[1]["type"] == "image"
+    tools = {t["name"] for t in api.requests[0]["tools"]}
+    assert {"place", "remove", "look_at_model"} <= tools and "try_fit" not in tools
+    assert summary["team"].get("take_ok", 0) > 0 and summary["team"].get("place_ok", 0) > 0 and summary["bricks_total"] == len(world.model.bricks)

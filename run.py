@@ -11,6 +11,7 @@
   python run.py --live                            # watch it happen in the browser
   python run.py --team teams/director_builders.yaml --print-prompt   # see exactly what each agent is fed
   python run.py --human Ada                       # play Ada yourself in the browser; the others are Claude
+  python run.py --design castle --bricks 144      # build a brick model instead (pyramid tower castle forest village)
 """
 
 from __future__ import annotations
@@ -25,8 +26,14 @@ import webbrowser
 from pathlib import Path
 
 from ccb.agents import ClaudeAgent, IdleAgent, OracleAgent, RandomAgent
+from ccb.api_agents import KEY_PREFIX, make_agent, provider_of
+from ccb.brickagents import BrickOracleAgent, BrickRandomAgent
+from ccb.bricks import DESIGNS, PALETTES, PARTS, PLATES, SCENES, TIERS, generate
+from ccb.brickworld import BRICK_COSTS, BrickWorld
 from ccb.images import BOARDS, GENERATORS
 from ccb.analysis import analyze_run
+from ccb.brickanalysis import analyze_brick_run
+from ccb.brickreplay import build_brick_replay
 from ccb.human import HumanAgent
 from ccb.live import serve, url_of
 from ccb.prompts import prompt_for, tools_for
@@ -37,25 +44,40 @@ from ccb.runtime import RUNTIMES, Limits, Timing
 from ccb.viewer import build_replay
 from ccb.world import COSTS, World
 
-DEFAULT_NAMES = ["Ada", "Ben", "Cleo", "Dev", "Eli", "Fay", "Gus", "Hana", "Ivo", "Jun", "Kit", "Lou", "Mia", "Ned", "Oona", "Pia"]
+DEFAULT_NAMES = ["Ada", "Ben", "Cleo", "Dev", "Eli", "Fay", "Gus", "Hana", "Ivo", "Jun", "Kit", "Lou", "Mia", "Ned", "Oona", "Pia",
+                 "Quin", "Rhea", "Sami", "Theo", "Uma", "Vera", "Wes", "Xena", "Yuri", "Zara", "Abel", "Bea", "Cass", "Dara", "Enzo", "Flor"]
 
 
-def anthropic_keys_from_env_file() -> list[str]:
-    """Anthropic API keys from a .env file (here or next to run.py), in order, without duplicates.
-
-    Accepts lines like `ANTHROPIC_API_KEY=...` or `Anthropic_API_KEY_2 = "..."`. Keys are never printed.
-    """
+def keys_from_env_file(prefix: str) -> list[str]:
+    """API keys from a .env file (here or next to run.py) whose names start with `prefix` (any case), in
+    order, without duplicates: e.g. `Anthropic_API_KEY=...`, `OpenAI_API_KEY_2 = "..."`. Never printed."""
     keys: list[str] = []
     for env in (Path.cwd() / ".env", Path(__file__).resolve().parent / ".env"):
         if not env.is_file():
             continue
         for line in env.read_text().splitlines():
             name, sep, value = line.partition("=")
-            if sep and name.strip().lower().startswith("anthropic_api_key"):
+            if sep and name.strip().lower().startswith(prefix):
                 value = value.strip().strip('"').strip("'")
                 if value and value not in keys:
                     keys.append(value)
     return keys
+
+
+def anthropic_keys_from_env_file() -> list[str]:
+    return keys_from_env_file("anthropic_api_key")
+
+
+def provider_key(provider: str, index: int | None) -> str:
+    """The key for one provider's API: an exported one (OPENAI_API_KEY, GEMINI_API_KEY, TOGETHER_API_KEY), or
+    the N-th in .env (--key N, wrapping around when that provider has fewer keys)."""
+    exported = {"openai": "OPENAI_API_KEY", "google": "GEMINI_API_KEY", "together": "TOGETHER_API_KEY"}[provider]
+    if index is None and os.environ.get(exported):
+        return os.environ[exported]
+    keys = keys_from_env_file(KEY_PREFIX[provider])
+    if not keys:
+        raise SystemExit(f"no {provider} API key: export {exported} or add a {KEY_PREFIX[provider].upper()}... line to .env")
+    return keys[((index or 1) - 1) % len(keys)]
 
 
 def use_api_key(index: int | None) -> None:
@@ -79,10 +101,20 @@ def parse_args() -> argparse.Namespace:
     g.add_argument("--knobs", choices=["subtle", "varied"], default="subtle", help="subtle: classic knobs that all look alike; varied: obviously different shapes")
     g.add_argument("--rows", type=int, default=6)
     g.add_argument("--cols", type=int, default=6)
-    g.add_argument("--size", type=int, help="a square puzzle: sets both --rows and --cols")
+    g.add_argument("--size", type=int, help="a square puzzle: sets both --rows and --cols (with --design: the baseplate, studs on a side)")
     g.add_argument("--cell", type=int, default=100, help="pixels per cell when cutting the picture")
     g.add_argument("--rotation", choices=["any", "half", "none"], default="any", help="how pieces land: any quarter turn, upright or upside down, or upright")
     g.add_argument("--seed", type=int, default=0)
+    g = ap.add_argument_group("brick model (instead of a jigsaw)")
+    g.add_argument("--design", choices=list(SCENES), metavar="DESIGN",
+                   help=f"build a brick model instead of doing a jigsaw. The five designs, by how many parts they have: "
+                        f"{', '.join(f'{d} ({PARTS[d]})' for d in DESIGNS)} (also {', '.join(d for d in SCENES if d not in DESIGNS)})")
+    g.add_argument("--bricks", type=int, default=None,
+                   help=f"with --design: a model of exactly this many bricks. The grid's sizes, like the jigsaw's 6x6, 12x12 and 18x18: "
+                        f"{', '.join(f'{t} (on {PLATES[t]}x{PLATES[t]} studs)' for t in TIERS)}; default 36. --size sets the baseplate "
+                        f"for another count, or alone takes the bricks the design comes to there")
+    g.add_argument("--palette", choices=list(PALETTES), default="bright", help="bright: colours easy to tell apart; muted: close shades")
+    g.add_argument("--brick-hints", action="store_true", help="also name each kind's size and colour in words (perfect-perception control)")
     g = ap.add_argument_group("rules of the game")
     g.add_argument("--comms", choices=["full", "talk", "none"], default="full", help="full: talk + whiteboard; talk: no whiteboard; none: no talking or writing")
     g.add_argument("--free-talk", action="store_true", help="speaking and writing take no time")
@@ -101,11 +133,12 @@ def parse_args() -> argparse.Namespace:
     g.add_argument("--prompt-append", help="add this text to every agent's system prompt")
     g.add_argument("--print-prompt", action="store_true", help="show exactly what each agent would be fed, then exit (no API calls)")
     g.add_argument("--agents", default="3", help="how many people, or a comma-separated list of names")
-    g.add_argument("--model", default="claude-opus-5-5", help="model id, or one per agent, comma-separated")
+    g.add_argument("--model", default="claude-opus-5-5",
+                   help="model id, or one per agent, comma-separated: claude-* (Anthropic), gpt-* (OpenAI), gemini-* (Google), Qwen/* (Together)")
     g.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
     g.add_argument("--max-tokens", type=int, default=16000)
     g.add_argument("--no-fallback", action="store_true", help="don't opt into server-side refusal fallback")
-    g.add_argument("--key", type=int, default=None, help="use the N-th Anthropic key in .env (lets parallel runs use separate keys)")
+    g.add_argument("--key", type=int, default=None, help="use each provider's N-th key in .env (lets parallel runs use separate keys)")
     g.add_argument("--keep-tool-results", type=int, default=0, help="if > 0, let the API clear all but this many recent tool results once context passes 60k tokens")
     g.add_argument("--scripted", choices=["oracle", "oracle-any", "random", "idle"], help="use scripted agents instead of Claude (no API calls); idle ones never move")
     g.add_argument("--human", default="", help="seats you play yourself in the browser, e.g. Ada (comma-separated)")
@@ -115,7 +148,8 @@ def parse_args() -> argparse.Namespace:
     g.add_argument("--think-tps", type=float, default=50.0, help="sim clock: output tokens per second of thinking")
     g.add_argument("--max-think", type=float, default=None, help="sim clock: cap on one decision's thinking time (default: none)")
     g.add_argument("--no-speculate", action="store_true", help="sim clock: don't start agents' model calls ahead of time (slower, never wastes a call)")
-    g.add_argument("--time-limit", type=float, default=3600.0, help="seconds on the run's clock")
+    g.add_argument("--time-limit", type=time_limit, default=3600.0, metavar="SECONDS|off",
+                   help="cut the run off after this many seconds on its clock and score it as it stands; off: no cutoff")
     g.add_argument("--max-calls", type=int, default=2000, help="model calls across all agents")
     g.add_argument("--max-cost", type=float, default=25.0, help="stop once estimated spend reaches this many USD")
     g = ap.add_argument_group("output")
@@ -127,7 +161,16 @@ def parse_args() -> argparse.Namespace:
     return ap.parse_args()
 
 
-def parse_durations(items: list[str]) -> dict:
+def time_limit(text: str) -> float | None:
+    if text.strip().lower() in ("off", "none", "0", "inf"):
+        return None
+    value = float(text)
+    if value <= 0:
+        raise argparse.ArgumentTypeError("a time limit must be positive, or off")
+    return value
+
+
+def parse_durations(items: list[str], costs: dict = COSTS) -> dict:
     out = {}
     for item in items:
         action, eq, value = item.partition("=")
@@ -137,8 +180,8 @@ def parse_durations(items: list[str]) -> dict:
             out[action] = (float(base), float(per)) if plus else (float(base), None)
         except ValueError:
             raise SystemExit(f"--time {item}: expected ACTION=SECONDS or ACTION=BASE+PER_UNIT") from None
-        if not eq or action not in COSTS:
-            raise SystemExit(f"--time {item}: actions are {', '.join(sorted(COSTS))}")
+        if not eq or action not in costs:
+            raise SystemExit(f"--time {item}: actions are {', '.join(sorted(costs))}")
     return out
 
 
@@ -184,7 +227,7 @@ def team_specs(args: argparse.Namespace) -> list[AgentSpec]:
     return specs
 
 
-def print_fed(world: World, specs: list[AgentSpec], fed: dict) -> None:
+def print_fed(world: World | BrickWorld, specs: list[AgentSpec], fed: dict) -> None:
     """Everything each agent would be given before its first move."""
     from types import SimpleNamespace
 
@@ -205,55 +248,100 @@ def print_fed(world: World, specs: list[AgentSpec], fed: dict) -> None:
 async def main(args: argparse.Namespace) -> object | None:
     specs = team_specs(args)
     names = [s.name for s in specs]
-    if args.size:
-        args.rows = args.cols = args.size
-    puzzle = Puzzle.generate(args.image, args.rows, args.cols, args.cell, args.seed, args.knobs)
-    durations = parse_durations(args.time)
-    world = World(
-        puzzle,
-        names,
-        seed=args.seed,
-        rotation=args.rotation,
-        labels=args.labels,
-        open_spots=args.open_spots,
-        comms=args.comms,
-        free_talk=args.free_talk,
-        edge_hints=args.edge_hints,
-        fit_feedback=args.fit_feedback,
-        board_last=args.board_last,
-        durations=durations,
-        no_box={s.name for s in specs if not s.sees_box},
-    )
+    bricks = args.design is not None
+    if bricks:
+        if args.live:
+            raise SystemExit("--live isn't there for brick runs yet: the replay is written when the run ends")
+        count = args.bricks if args.bricks is not None or args.size else 36
+        model = generate(args.size, args.seed, args.palette, args.design, bricks=count)
+        world = BrickWorld(
+            model,
+            names,
+            seed=args.seed,
+            labels=args.labels,
+            open_spots=args.open_spots,
+            comms=args.comms,
+            free_talk=args.free_talk,
+            brick_hints=args.brick_hints,
+            board_last=args.board_last,
+            durations=parse_durations(args.time, BRICK_COSTS),
+            no_box={s.name for s in specs if not s.sees_box},
+        )
+    else:
+        if args.size:
+            args.rows = args.cols = args.size
+        puzzle = Puzzle.generate(args.image, args.rows, args.cols, args.cell, args.seed, args.knobs)
+        durations = parse_durations(args.time)
+        world = World(
+            puzzle,
+            names,
+            seed=args.seed,
+            rotation=args.rotation,
+            labels=args.labels,
+            open_spots=args.open_spots,
+            comms=args.comms,
+            free_talk=args.free_talk,
+            edge_hints=args.edge_hints,
+            fit_feedback=args.fit_feedback,
+            board_last=args.board_last,
+            durations=durations,
+            no_box={s.name for s in specs if not s.sees_box},
+        )
     # what each agent is fed: its system prompt and tools
     fed = {s.name: (prompt_for(s.name, world, s.prompt, s.append, s.sees_box, s.tools), tools_for(world, s.name, s.tools, s.sees_box)) for s in specs}
     if args.print_prompt:
         print_fed(world, specs, fed)
         return None
 
-    label = re.sub(r"[^A-Za-z0-9]+", "-", Path(args.image).stem)
-    run_dir = make_run_dir(args.out, label, args.seed)
-    puzzle.save(run_dir)
-    puzzle.box_cover().save(run_dir / "box.png")
+    if bricks:
+        run_dir = make_run_dir(args.out, f"bricks-{args.design}-{len(model.bricks)}", args.seed)
+        model.save(run_dir)
+    else:
+        label = re.sub(r"[^A-Za-z0-9]+", "-", Path(args.image).stem)
+        run_dir = make_run_dir(args.out, label, args.seed)
+        puzzle.save(run_dir)
+    world.box_cover().save(run_dir / "box.png")
 
     humans = {h.strip() for h in args.human.split(",") if h.strip()}
     if humans - set(names):
         raise SystemExit(f"--human {', '.join(sorted(humans - set(names)))}: not at the table ({', '.join(names)})")
-    agents, models, client = [], [], None
+    agents, models, client, http = [], [], None, None
     for s in specs:
         if s.name in humans:
-            agents.append(HumanAgent(s.name, fed[s.name][0], fed[s.name][1], puzzle.box_cover() if s.sees_box else None, run_dir))
+            agents.append(HumanAgent(s.name, fed[s.name][0], fed[s.name][1], world.box_cover() if s.sees_box else None, run_dir))
             models.append("human")
         elif args.scripted == "idle":
             agents.append(IdleAgent(s.name))
             models.append("scripted:idle")
         elif args.scripted:
             share = "any" if args.scripted == "oracle-any" else "split"
+            fuzzer, oracle = (BrickRandomAgent, BrickOracleAgent) if bricks else (RandomAgent, OracleAgent)
             agents.append(
-                RandomAgent(s.name, world, args.seed, args.scripted_delay)
+                fuzzer(s.name, world, args.seed, args.scripted_delay)
                 if args.scripted == "random"
-                else OracleAgent(s.name, world, names, share, args.seed, args.scripted_delay)
+                else oracle(s.name, world, names, share, args.seed, args.scripted_delay)
             )
             models.append(f"scripted:{args.scripted}")
+        elif provider_of(s.model) != "anthropic":
+            if http is None:
+                import httpx
+
+                http = httpx.AsyncClient(limits=httpx.Limits(max_connections=64))
+            agents.append(
+                make_agent(
+                    s.name,
+                    world,
+                    http,
+                    provider_key(provider_of(s.model), args.key),
+                    s.model,
+                    effort=s.effort,
+                    max_tokens=args.max_tokens,
+                    system=fed[s.name][0],
+                    tools=fed[s.name][1],
+                    sees_box=s.sees_box,
+                )
+            )
+            models.append(s.model)
         else:
             if client is None:
                 import anthropic
@@ -285,7 +373,8 @@ async def main(args: argparse.Namespace) -> object | None:
         agents=names,
         models=dict(zip(names, models)),
         seats={n: world.seat(n) for n in names},
-        puzzle=puzzle.meta,
+        puzzle=model.summary() if bricks else puzzle.meta,
+        game=world.game,
         pieces=world.piece_states(),
         prompts={n: fed[n][0] for n in names},  # what a Claude agent is told (scripted ones read the world)
         tools={n: [t["name"] for t in fed[n][1]] for n in names},
@@ -321,18 +410,25 @@ async def main(args: argparse.Namespace) -> object | None:
         transcripts = run_dir / "transcripts"
         transcripts.mkdir(exist_ok=True)
         for agent in agents:
-            if isinstance(agent, ClaudeAgent):
+            if hasattr(agent, "dump_transcript"):
                 agent.dump_transcript(transcripts / f"{agent.name}.json")
-        replay = build_replay(run_dir)
+        if http is not None:
+            await http.aclose()
+        replay = build_brick_replay(run_dir) if bricks else build_replay(run_dir)
         print(f"\nRun saved to {run_dir}/  (replay: {replay})")
-    summary["analysis"] = analyze_run(run_dir)
+    summary["analysis"] = analyze_brick_run(run_dir) if bricks else analyze_run(run_dir)
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))
-    a = summary["analysis"]
-    print(
-        f"{'Completed' if summary['complete'] else 'Stopped (' + str(summary['stop_reason']) + ')'} at {summary['time_s']}s: "
-        f"{summary['pieces_correct']}/{summary['pieces_total']} correct, competition score {a['score_groups_3']}, "
-        f"{summary['model_calls']} model calls, ~${summary['cost_usd']:.2f}"
-    )
+    a, sc = summary["analysis"], summary["analysis"]["scores"]
+    ended = f"{'Completed' if summary['complete'] else 'Stopped (' + str(summary['stop_reason']) + ')'} at {summary['time_s']}s"
+    cost = f"{summary['model_calls']} model calls, ~${summary['cost_usd']:.2f}"
+    if bricks:
+        print(f"{ended}: {sc['bricks_exact']}/{sc['bricks_total']} bricks exactly right, {sc['cells_right']}/{sc['cells_total']} "
+              f"studs' worth right ({sc['cell_accuracy']:.0%}), {sc['cells_wrong']} wrong, best fit {sc['best_fit']:.0%}, {cost}")
+    else:
+        print(
+            f"{ended}: {sc['pieces_correct']}/{summary['pieces_total']} right, {sc['neighbours_joined']}/{sc['neighbours_total']} "
+            f"joins ({sc['neighbour_accuracy']:.0%}), largest section {sc['largest_section']}, {cost}"
+        )
     return server
 
 

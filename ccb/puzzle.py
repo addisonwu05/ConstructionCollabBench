@@ -13,6 +13,7 @@ to the tab piece and removed from the slot piece, so neighbouring pieces always 
 from __future__ import annotations
 
 import json
+import math
 import random
 from dataclasses import asdict, dataclass
 from functools import lru_cache
@@ -37,6 +38,7 @@ TABLE_COLOR = (120, 95, 70)
 # A picture an agent is shown is never bigger than this, so the model sees it at full resolution (bigger
 # images get scaled down, and past 2000 px a request with many images is refused outright).
 MAX_SIDE, MAX_PIXELS = 1568, 1_150_000
+PAD = 28  # room around the box picture and the puzzle for row/column labels
 EMPTY_COLOR = (225, 220, 210)
 
 
@@ -214,27 +216,35 @@ class Puzzle:
 
     def box_cover(self) -> Image.Image:
         """The picture on the box, with row/column ticks around it so cells can be named."""
-        pad = 28
-        img = Image.new("RGB", (self.image.width + 2 * pad, self.image.height + 2 * pad), (250, 248, 244))
-        img.paste(self.image, (pad, pad))
-        self._ticks(ImageDraw.Draw(img), pad)
+        return self._framed(self.image, (250, 248, 244), light=False)
+
+    def _scale(self) -> float:
+        """How much the box and the puzzle are shrunk so a picture of either stays within MAX_SIDE and
+        MAX_PIXELS (1 for most sizes; a 12x12 of 100 px cells shows at 85%)."""
+        W, H = self.cols * self.cell, self.rows * self.cell
+        return min(1.0, (MAX_SIDE - 2 * PAD) / max(W, H), (math.sqrt(MAX_PIXELS) - 2 * PAD) / math.sqrt(W * H))
+
+    def _framed(self, content: Image.Image, background: tuple, light: bool) -> Image.Image:
+        s = self._scale()
+        if s < 1:
+            content = content.resize((round(content.width * s), round(content.height * s)), Image.Resampling.LANCZOS)
+        img = Image.new("RGB", (content.width + 2 * PAD, content.height + 2 * PAD), background)
+        img.paste(content, (PAD, PAD))
+        self._ticks(ImageDraw.Draw(img), PAD, light, s)
         return img
 
     def board_image(self, board: dict[tuple[int, int], tuple[str, int]]) -> Image.Image:
         """The puzzle so far: placed pieces as they sit, empty cells shaded, coordinates around it."""
-        T, m, pad = self.cell, self.margin, 28
-        W, H = self.cols * T, self.rows * T
-        img = Image.new("RGB", (W + 2 * pad, H + 2 * pad), TABLE_COLOR)
+        T, m = self.cell, self.margin
+        img = Image.new("RGB", (self.cols * T, self.rows * T), EMPTY_COLOR)
         d = ImageDraw.Draw(img)
-        d.rectangle([pad, pad, pad + W - 1, pad + H - 1], fill=EMPTY_COLOR)
         for r in range(self.rows):
             for c in range(self.cols):
-                d.rectangle([pad + c * T, pad + r * T, pad + (c + 1) * T - 1, pad + (r + 1) * T - 1], outline=(195, 188, 175))
+                d.rectangle([c * T, r * T, (c + 1) * T - 1, (r + 1) * T - 1], outline=(195, 188, 175))
         for (r, c), (pid, rot) in sorted(board.items()):
             piece = self.piece_rgba(pid, rot)
-            img.paste(piece, (pad + c * T - m, pad + r * T - m), piece)
-        self._ticks(d, pad, light=True)
-        return img
+            img.paste(piece, (c * T - m, r * T - m), piece)
+        return self._framed(img, TABLE_COLOR, light=True)
 
     def unit_image(self, unit: list[tuple]) -> Image.Image:
         """A piece, or a joined group assembled, from (piece, rot, drow, dcol) tuples."""
@@ -302,9 +312,9 @@ class Puzzle:
                 d.text((cx, cy), text, fill=(255, 255, 255), font=font(13), anchor="mm")
         return canvas
 
-    def _ticks(self, d: ImageDraw.ImageDraw, pad: int, light: bool = False) -> None:
+    def _ticks(self, d: ImageDraw.ImageDraw, pad: int, light: bool = False, scale: float = 1.0) -> None:
         color = (245, 240, 230) if light else (90, 90, 90)
-        T = self.cell
+        T = self.cell * scale
         for c in range(self.cols):
             d.text((pad + c * T + T // 2, pad // 2), f"c{c}", fill=color, font=font(14), anchor="mm")
         for r in range(self.rows):

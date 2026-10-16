@@ -190,8 +190,157 @@ class Note:
     t: float
 
 
+class TableRules:
+    """What any table has, whatever is on it: seats round it, piles that go by name, talking, a shared
+    whiteboard, how long things take, and carrying out one action at a time. The jigsaw's World and the
+    brick table (ccb.brickworld) share it. A subclass sets `costs` and has agents, notes, events, comms,
+    free_talk, board_last, durations, pile_xy and _next_note."""
+
+    costs: dict = {}  # action -> (base seconds, seconds per unit, unit)
+    doing: dict = {}  # what an action looks like to the others, where it differs from the runtime's words
+
+    def seat(self, agent: str) -> tuple[float, float]:
+        """Where a person sits at the table's edge, in [0, 1]^2 table coordinates."""
+        i, n = self.agents.index(agent), len(self.agents)
+        angle = math.pi / 2 + 2 * math.pi * i / n  # first person at the bottom, then clockwise
+        return round(0.5 + 0.5 * math.cos(angle), 3), round(0.5 + 0.5 * math.sin(angle), 3)
+
+    def shared_areas(self) -> list[str]:
+        return [COMMON] + [f"pile:{name}" for name in self.pile_xy]
+
+    def events_for(self, agent: str, after: float, upto: float) -> list[Event]:
+        return [e for e in self.events if after < e.t <= upto and e.agent != agent]
+
+    def events_since(self, agent: str, index: int) -> list[Event]:
+        """Others' events logged after position `index` in the log. Going by position rather than time means
+        an event at exactly the moment someone looks up is delivered the next time, never lost."""
+        return [e for e in self.events[index:] if e.agent != agent]
+
+    def allowed(self, name: str) -> bool:
+        """Whether this game's rules have such an action at all."""
+        if self.comms == "none" and name in TALK_ACTIONS | BOARD_ACTIONS:
+            return False
+        return not (self.comms == "talk" and name in BOARD_ACTIONS)
+
+    def _resolve_area(self, where: str, agent: str) -> list[str] | None:
+        """Which areas a request to look at `where` covers (None if there's nothing by that name)."""
+        name = pile_name(where)
+        if name.startswith("pile ") and name[5:].isdigit():
+            name = name[5:]  # "pile 2"
+        everyone = [f"spot:{agent}"] + [f"spot:{a}" for a in self.agents if a != agent]
+        if name in EVERYTHING:
+            return self.shared_areas() + everyone
+        if name in ("common", "main", "pile"):
+            return [COMMON]
+        if name in ("mine", "my spot", "me", "my", agent.lower(), f"{agent.lower()}'s spot"):
+            return [f"spot:{agent}"]
+        people = {a.lower(): a for a in self.agents}
+        if name in people or name.removesuffix("'s spot") in people:
+            return [f"spot:{people.get(name) or people[name.removesuffix(chr(39) + 's spot')]}"]
+        if name in self.pile_xy:
+            return [f"pile:{name}"]
+        return None
+
+    def cost(self, name: str) -> tuple[float, float, str]:
+        """(base seconds, seconds per unit, unit) for an action in this game."""
+        base, per, unit = self.costs[name]
+        override = self.durations.get(name)
+        if override is not None:
+            values = override if isinstance(override, (tuple, list)) else (override,)
+            base = values[0]
+            if len(values) > 1 and values[1] is not None:
+                per = values[1]
+        if self.free_talk and name in TALK_ACTIONS | {"write_note", "edit_note"}:
+            return 0.0, 0.0, unit
+        return float(base), float(per), unit
+
+    def cost_text(self, name: str) -> str:
+        """How long an action takes, in words, for prompts and tool descriptions."""
+        base, per, unit = self.cost(name)
+        if name == "say":
+            return "no time" if not (base or per) else f"about {1 / per:g} words per second" if per else f"{base:g} s"
+        if per and base:
+            return f"{base:g} s + {per:g} s per {unit}"
+        return f"{per:g} s per {unit}" if per else f"{base:g} s"
+
+    def view_whiteboard(self, t: float | None = None) -> Content:
+        when = f"At {t:.1f}s, the" if t is not None else "The"
+        if not self.notes:
+            return [f"{when} whiteboard is empty."]
+        return [f"{when} whiteboard:\n" + "\n".join(f"#{n.id} ({n.author}): {n.text}" for n in self.notes.values())]
+
+    def act(self, agent: str, name: str, args: dict, t: float) -> tuple[bool, Content, dict]:
+        """Apply one action at time t. Returns (ok, what the actor gets back, details for the log)."""
+        handler = getattr(self, f"_do_{name}", None)
+        if handler is None:
+            return False, [f"Unknown action {name!r}."], {}
+        if not self.allowed(name):
+            return False, ["There's no talking or writing in this game." if self.comms == "none" else "There's no whiteboard in this game."], {}
+        try:
+            return handler(agent, t, **args)
+        except (TypeError, ValueError, AttributeError, KeyError) as exc:
+            return False, [f"Couldn't do that: {type(exc).__name__}: {exc}"], {}
+
+    def _do_read_whiteboard(self, agent: str, t: float) -> tuple[bool, Content, dict]:
+        return True, self.view_whiteboard(t), {}
+
+    def _recipients(self, to, agent: str) -> tuple[list[str] | None, str]:
+        """Who something is addressed to ([] = everyone), or None and an explanation."""
+        names = [to] if isinstance(to, str) else list(to or [])
+        lookup = {a.lower(): a for a in self.agents}
+        wanted = [str(n).strip().lower() for n in names]
+        unknown = [n for n in wanted if n not in lookup and n not in ("", "everyone", "all")]
+        if unknown:
+            return None, f"There's no one here called {_ids(unknown)}. The others are {_ids(a for a in self.agents if a != agent)}."
+        recipients = []
+        for n in wanted:
+            real = lookup.get(n)
+            if real and real != agent and real not in recipients:
+                recipients.append(real)
+        return recipients, ""
+
+    def _do_say(self, agent: str, t: float, message: str, to: list[str] | None = None) -> tuple[bool, Content, dict]:
+        message = str(message).strip()
+        if not message:
+            return False, ["You opened your mouth but said nothing."], {}
+        recipients, why = self._recipients(to, agent)
+        if recipients is None:
+            return False, [why], {}
+        self.events.append(Event(t, agent, "say", {"message": message, "to": recipients}))
+        return True, ["Said."], {"message": message, "to": recipients}
+
+    def _do_write_note(self, agent: str, t: float, text: str) -> tuple[bool, Content, dict]:
+        text = str(text).strip()
+        if not text:
+            return False, ["You didn't write anything."], {}
+        note = Note(self._next_note, agent, text, t)
+        self._next_note += 1
+        self.notes[note.id] = note
+        wiped = []
+        while self.board_last is not None and len(self.notes) > self.board_last:  # no room: the oldest goes
+            wiped.append(min(self.notes))
+            del self.notes[wiped[-1]]
+        self.events.append(Event(t, agent, "note", {"note": note.id, "text": text, "new": True, "wiped": wiped}))
+        gone = f" Note{'s' if len(wiped) > 1 else ''} {_ids(f'#{n}' for n in wiped)} got wiped to make room." if wiped else ""
+        return True, [f"You wrote note #{note.id} on the whiteboard.{gone}"], {"note": note.id, "text": text, "wiped": wiped}
+
+    def _do_edit_note(self, agent: str, t: float, note: int, text: str) -> tuple[bool, Content, dict]:
+        note, text = int(note), str(text).strip()
+        if note not in self.notes:
+            return False, [f"There's no note #{note} on the whiteboard."], {}
+        if text:
+            self.notes[note] = Note(note, agent, text, t)
+        else:
+            del self.notes[note]
+        self.events.append(Event(t, agent, "note", {"note": note, "text": text or None, "new": False}))
+        return True, [f"You {'rewrote' if text else 'erased'} note #{note}."], {"note": note, "text": text or None}
+
+
 @dataclass
-class World:
+class World(TableRules):
+    costs = COSTS
+    game = "jigsaw"
+
     puzzle: Puzzle
     agents: list[str]
     seed: int = 0
@@ -223,8 +372,8 @@ class World:
             raise ValueError(f"board_last must be a positive number of notes, got {self.board_last!r}")
         for name, override in self.durations.items():
             values = override if isinstance(override, (tuple, list)) else (override,)
-            if name not in COSTS or any(v is not None and (not isinstance(v, (int, float)) or v < 0) for v in values):
-                raise ValueError(f"bad duration override {name}={override!r}; actions are {sorted(COSTS)}")
+            if name not in self.costs or any(v is not None and (not isinstance(v, (int, float)) or v < 0) for v in values):
+                raise ValueError(f"bad duration override {name}={override!r}; actions are {sorted(self.costs)}")
         self.rng = random.Random(f"world-{self.seed}")  # layout on the table (display only)
         self._next_note = 1
         self._next_group = 1
@@ -279,12 +428,6 @@ class World:
     def cell_width(self) -> float:
         """One puzzle cell, in table coordinates."""
         return FRAME / max(self.puzzle.rows, self.puzzle.cols)
-
-    def seat(self, agent: str) -> tuple[float, float]:
-        """Where a person sits at the table's edge, in [0, 1]^2 table coordinates."""
-        i, n = self.agents.index(agent), len(self.agents)
-        angle = math.pi / 2 + 2 * math.pi * i / n  # first person at the bottom, then clockwise
-        return round(0.5 + 0.5 * math.cos(angle), 3), round(0.5 + 0.5 * math.sin(angle), 3)
 
     @staticmethod
     def _in_frame(x: float, y: float, pad: float = 0.0) -> bool:
@@ -343,9 +486,6 @@ class World:
 
     def loose_in(self, area: str) -> list[str]:
         return sorted(p for p, a in self.area.items() if a == area)
-
-    def shared_areas(self) -> list[str]:
-        return [COMMON] + [f"pile:{name}" for name in self.pile_xy]
 
     def members(self, pid: str) -> list[str]:
         """The pieces that move with `pid`: its group, or just itself."""
@@ -418,14 +558,6 @@ class World:
             states[pid] = s
         return states
 
-    def events_for(self, agent: str, after: float, upto: float) -> list[Event]:
-        return [e for e in self.events if after < e.t <= upto and e.agent != agent]
-
-    def events_since(self, agent: str, index: int) -> list[Event]:
-        """Others' events logged after position `index` in the log. Going by position rather than time means
-        an event at exactly the moment someone looks up is delivered the next time, never lost."""
-        return [e for e in self.events[index:] if e.agent != agent]
-
     def whereabouts(self, pid: str, viewer: str) -> str:
         L = self.labeler(viewer)
         if pid in self.cell:
@@ -439,47 +571,9 @@ class World:
         area = self.area.get(pid)
         return area is not None and (self.open_spots or not area.startswith("spot:") or area == f"spot:{agent}")
 
-    def allowed(self, name: str) -> bool:
-        """Whether this game's rules have such an action at all."""
-        if self.comms == "none" and name in TALK_ACTIONS | BOARD_ACTIONS:
-            return False
-        return not (self.comms == "talk" and name in BOARD_ACTIONS)
-
-    def _resolve_area(self, where: str, agent: str) -> list[str] | None:
-        """Which areas a request to look at `where` covers (None if there's nothing by that name)."""
-        name = pile_name(where)
-        if name.startswith("pile ") and name[5:].isdigit():
-            name = name[5:]  # "pile 2"
-        everyone = [f"spot:{agent}"] + [f"spot:{a}" for a in self.agents if a != agent]
-        if name in EVERYTHING:
-            return self.shared_areas() + everyone
-        if name in ("common", "main", "pile"):
-            return [COMMON]
-        if name in ("mine", "my spot", "me", "my", agent.lower(), f"{agent.lower()}'s spot"):
-            return [f"spot:{agent}"]
-        people = {a.lower(): a for a in self.agents}
-        if name in people or name.removesuffix("'s spot") in people:
-            return [f"spot:{people.get(name) or people[name.removesuffix(chr(39) + 's spot')]}"]
-        if name in self.pile_xy:
-            return [f"pile:{name}"]
-        return None
-
-    def cost(self, name: str) -> tuple[float, float, str]:
-        """(base seconds, seconds per unit, unit) for an action in this game."""
-        base, per, unit = COSTS[name]
-        override = self.durations.get(name)
-        if override is not None:
-            values = override if isinstance(override, (tuple, list)) else (override,)
-            base = values[0]
-            if len(values) > 1 and values[1] is not None:
-                per = values[1]
-        if self.free_talk and name in TALK_ACTIONS | {"write_note", "edit_note"}:
-            return 0.0, 0.0, unit
-        return float(base), float(per), unit
-
     def duration(self, agent: str, name: str, args: dict) -> float:
         """Simulated seconds an action takes."""
-        if name not in COSTS:
+        if name not in self.costs:
             return 1.0
         base, per, unit = self.cost(name)
         if unit == "word":
@@ -495,14 +589,31 @@ class World:
             seconds = max(MIN_SPEECH_S, seconds)
         return seconds
 
-    def cost_text(self, name: str) -> str:
-        """How long an action takes, in words, for prompts and tool descriptions."""
-        base, per, unit = self.cost(name)
-        if name == "say":
-            return "no time" if not (base or per) else f"about {1 / per:g} words per second" if per else f"{base:g} s"
-        if per and base:
-            return f"{base:g} s + {per:g} s per {unit}"
-        return f"{per:g} s per {unit}" if per else f"{base:g} s"
+    # ---- what the runtime tells people (every table has these) -----------------------------------
+
+    def box_cover(self):
+        return self.puzzle.box_cover()
+
+    def tipped_out(self) -> str:
+        """The first thing anyone is told, before who else is at the table."""
+        return f"The pieces have just been tipped out of the box into a pile on the table: shuffled, {ROTATION_WORDS[self.rotation]}."
+
+    def status(self, agent: str) -> str:
+        """The line at the end of every observation: how far along it is and what's where."""
+        L = self.labeler(agent)
+        spot = [L(p) for p in self.loose_in(f"spot:{agent}")]
+        piles = "".join(f', "{a[5:]}" pile: {len(self.loose_in(a))}' for a in self.shared_areas()[1:] if self.loose_in(a))
+        return (f"Puzzle: {len(self.board)}/{self.puzzle.n} pieces in. Common pile: {len(self.loose_in('common'))} pieces{piles}. "
+                f"Your spot: {', '.join(spot) if spot else 'empty'}.")
+
+    def show_picture(self, event: Event, L: Labeler):
+        """What everyone sees of something held up."""
+        return self.puzzle.table_image(event.data["units"], label=L)
+
+    def progress(self) -> dict:
+        """How far along it is, for the end of a run."""
+        return {"pieces_in": len(self.board), "pieces_correct": self.n_correct(), "pieces_total": self.puzzle.n,
+                "upright": self.n_correct(0) == self.n_correct()}  # lying as on the box, not turned round as a whole
 
     # ---- perception ------------------------------------------------------------------------------
 
@@ -557,25 +668,7 @@ class World:
         when = f"At {t:.1f}s, the" if t is not None else "The"
         return [f"{when} puzzle so far ({len(self.board)}/{p.n} pieces in). Which piece is where:\n{grid}", image]
 
-    def view_whiteboard(self, t: float | None = None) -> Content:
-        when = f"At {t:.1f}s, the" if t is not None else "The"
-        if not self.notes:
-            return [f"{when} whiteboard is empty."]
-        return [f"{when} whiteboard:\n" + "\n".join(f"#{n.id} ({n.author}): {n.text}" for n in self.notes.values())]
-
     # ---- actions ---------------------------------------------------------------------------------
-
-    def act(self, agent: str, name: str, args: dict, t: float) -> tuple[bool, Content, dict]:
-        """Apply one action at time t. Returns (ok, what the actor gets back, details for the log)."""
-        handler = getattr(self, f"_do_{name}", None)
-        if handler is None:
-            return False, [f"Unknown action {name!r}."], {}
-        if not self.allowed(name):
-            return False, ["There's no talking or writing in this game." if self.comms == "none" else "There's no whiteboard in this game."], {}
-        try:
-            return handler(agent, t, **args)
-        except (TypeError, ValueError, AttributeError, KeyError) as exc:
-            return False, [f"Couldn't do that: {type(exc).__name__}: {exc}"], {}
 
     def _units(self, pids: list[str], ok, agent: str, blocked: list | None = None) -> tuple[list[list[str]], list[str]]:
         """Group the named pieces into whole units satisfying `ok`, plus readable reasons for the rest.
@@ -629,9 +722,6 @@ class World:
         if agent in self.no_box:
             return False, ["You can't see the box from where you are."], {}
         return True, ["The picture on the box:", self.puzzle.box_cover()], {}
-
-    def _do_read_whiteboard(self, agent: str, t: float) -> tuple[bool, Content, dict]:
-        return True, self.view_whiteboard(t), {}
 
     def _do_inspect(self, agent: str, t: float, piece: str) -> tuple[bool, Content, dict]:
         pid = self._one(piece, agent)
@@ -1021,53 +1111,3 @@ class World:
 
     # Talking and writing ------------------------------------------------------------------------------
 
-    def _recipients(self, to, agent: str) -> tuple[list[str] | None, str]:
-        """Who something is addressed to ([] = everyone), or None and an explanation."""
-        names = [to] if isinstance(to, str) else list(to or [])
-        lookup = {a.lower(): a for a in self.agents}
-        wanted = [str(n).strip().lower() for n in names]
-        unknown = [n for n in wanted if n not in lookup and n not in ("", "everyone", "all")]
-        if unknown:
-            return None, f"There's no one here called {_ids(unknown)}. The others are {_ids(a for a in self.agents if a != agent)}."
-        recipients = []
-        for n in wanted:
-            real = lookup.get(n)
-            if real and real != agent and real not in recipients:
-                recipients.append(real)
-        return recipients, ""
-
-    def _do_say(self, agent: str, t: float, message: str, to: list[str] | None = None) -> tuple[bool, Content, dict]:
-        message = str(message).strip()
-        if not message:
-            return False, ["You opened your mouth but said nothing."], {}
-        recipients, why = self._recipients(to, agent)
-        if recipients is None:
-            return False, [why], {}
-        self.events.append(Event(t, agent, "say", {"message": message, "to": recipients}))
-        return True, ["Said."], {"message": message, "to": recipients}
-
-    def _do_write_note(self, agent: str, t: float, text: str) -> tuple[bool, Content, dict]:
-        text = str(text).strip()
-        if not text:
-            return False, ["You didn't write anything."], {}
-        note = Note(self._next_note, agent, text, t)
-        self._next_note += 1
-        self.notes[note.id] = note
-        wiped = []
-        while self.board_last is not None and len(self.notes) > self.board_last:  # no room: the oldest goes
-            wiped.append(min(self.notes))
-            del self.notes[wiped[-1]]
-        self.events.append(Event(t, agent, "note", {"note": note.id, "text": text, "new": True, "wiped": wiped}))
-        gone = f" Note{'s' if len(wiped) > 1 else ''} {_ids(f'#{n}' for n in wiped)} got wiped to make room." if wiped else ""
-        return True, [f"You wrote note #{note.id} on the whiteboard.{gone}"], {"note": note.id, "text": text, "wiped": wiped}
-
-    def _do_edit_note(self, agent: str, t: float, note: int, text: str) -> tuple[bool, Content, dict]:
-        note, text = int(note), str(text).strip()
-        if note not in self.notes:
-            return False, [f"There's no note #{note} on the whiteboard."], {}
-        if text:
-            self.notes[note] = Note(note, agent, text, t)
-        else:
-            del self.notes[note]
-        self.events.append(Event(t, agent, "note", {"note": note, "text": text or None, "new": False}))
-        return True, [f"You {'rewrote' if text else 'erased'} note #{note}."], {"note": note, "text": text or None}

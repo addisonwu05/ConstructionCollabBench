@@ -1,6 +1,7 @@
 """Run a grid of conditions x seeds as parallel episodes and collect their summaries in one CSV.
 
   python sweep.py --vary agents=1,3 --vary image=landscape,blue --seeds 0-2 -- --rows 3 --cols 3
+  python sweep.py --vary agents=1,2,4,8 --vary design=pyramid,tower,castle,forest,village --vary bricks=36,144,324 --scripted
 
 Runs are independent, so they parallelize perfectly (unlike the agents inside one simulated-clock run,
 which have to wait on each other). Each run gets one of the Anthropic keys in .env in turn, so parallel
@@ -19,7 +20,8 @@ import sys
 import time
 from pathlib import Path
 
-from run import anthropic_keys_from_env_file
+from ccb.api_agents import KEY_PREFIX, provider_of
+from run import keys_from_env_file
 
 
 def parse_seeds(spec: str) -> list[int]:
@@ -47,6 +49,14 @@ def flatten(summary: dict) -> dict:
         "interference": a.get("interference"),
         "wrong_turn": a.get("placements", {}).get("wrong_turn", 0),
         "wrong_cell": a.get("placements", {}).get("wrong_cell", 0),
+        **({"wrong_spot": a.get("placements", {}).get("wrong_spot", 0)} if "bricks_total" in summary else {}),  # brick runs
+        **{k: v for k, v in (a.get("scores") or {}).items() if k != "neighbours_total"},
+        **{  # partial credit at fixed moments, to compare runs at any cutoff
+            f"{k}@{t}s": s.get(k)
+            for t, s in (a.get("scores_at") or {}).items()
+            for k in ("pieces_correct", "neighbour_accuracy", "largest_section", "cell_accuracy", "bricks_exact")
+            if k in s
+        },
     }
 
 
@@ -57,6 +67,7 @@ async def main() -> None:
     ap.add_argument("--vary", action="append", default=[], metavar="FLAG=V1,V2", help="a run.py flag and the values to try")
     ap.add_argument("--seeds", default="0")
     ap.add_argument("--per-key", type=int, default=2, help="runs at once per API key")
+    ap.add_argument("--parallel", type=int, default=None, help="runs at once in all (default: 2 per Anthropic key)")
     ap.add_argument("--scripted", action="store_true", help="pass --scripted oracle (no API calls), e.g. to try the sweep out")
     ap.add_argument("--out", default="runs/sweeps")
     args = ap.parse_args(argv[: argv.index("--")] if "--" in argv else argv)
@@ -68,18 +79,27 @@ async def main() -> None:
     combos = [dict(c) for c in itertools.product(*axes)] if axes else [{}]
     jobs = [(combo, seed) for combo in combos for seed in parse_seeds(args.seeds)]
 
-    keys = max(1, len(anthropic_keys_from_env_file())) if not args.scripted else 1
-    slots = asyncio.Semaphore(keys * args.per_key)
+    def model_of(combo: dict) -> str:
+        if "model" in combo:
+            return combo["model"]
+        return passthrough[passthrough.index("--model") + 1] if "--model" in passthrough else "claude-opus-5-5"
+
+    def n_keys(combo: dict) -> int:  # keys of the provider(s) this run's models need
+        found = [len(keys_from_env_file(KEY_PREFIX[provider_of(m.strip())])) for m in model_of(combo).split(",")]
+        return max(1, min(found) if found else 1)
+
+    keys = max(1, len(keys_from_env_file("anthropic_api_key"))) if not args.scripted else 1
+    slots = asyncio.Semaphore(args.parallel or keys * args.per_key)
     out = Path(args.out) / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)
-    print(f"{len(jobs)} runs, up to {keys * args.per_key} at a time over {keys} key(s); output in {out}/")
+    print(f"{len(jobs)} runs, up to {args.parallel or keys * args.per_key} at a time; output in {out}/")
 
     async def one(i: int, combo: dict, seed: int) -> dict:
         async with slots:
             cmd = [sys.executable, "run.py", "--quiet", "--seed", str(seed), "--out", str(out / "runs")]
             for flag, value in combo.items():
                 cmd += [f"--{flag}", value]
-            cmd += ["--scripted", "oracle"] if args.scripted else ["--key", str(i % keys + 1)]
+            cmd += ["--scripted", "oracle"] if args.scripted else ["--key", str(i % n_keys(combo) + 1)]
             cmd += passthrough
             log = out / f"run{i:03d}.log"
             with open(log, "w") as fh:

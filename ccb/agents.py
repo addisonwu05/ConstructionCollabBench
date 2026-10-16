@@ -47,6 +47,7 @@ UPLOAD_TTL_S = 2 * 24 * 3600  # uploaded images expire on their own (the API all
 # and 529 are worth retrying, and the SDK already does.
 PERMANENT_STATUS = {400, 401, 402, 403, 404, 413, 422}
 PERMANENT_TYPES = {"invalid_request_error", "authentication_error", "billing_error", "permission_error", "not_found_error", "request_too_large"}
+RETRY_FOR_S = 1800.0  # rate limits and overload are waited out this long per call (the table stands still meanwhile)
 CUT_OFF = "Your response was cut off (it hit the token limit) before this call was complete, so it wasn't carried out."
 
 
@@ -147,7 +148,7 @@ class ClaudeAgent:
         self.max_tokens = max_tokens
         self.fallback = fallback and model in SERVER_FALLBACK
         self.keep_tool_results = keep_tool_results
-        self.box_cover = world.puzzle.box_cover() if sees_box else None
+        self.box_cover = world.box_cover() if sees_box else None
         # the world is only read for the game's rules, never its state
         self.system = system if system is not None else prompt_for(name, world, sees_box=sees_box)
         self.tools = tools if tools is not None else tools_for(world, name, sees_box=sees_box)
@@ -238,18 +239,31 @@ class ClaudeAgent:
         if n > MAX_IMAGES and not self.keep_tool_results:  # (context editing may clear old ones)
             raise FatalDecisionError(f"{self.name}'s conversation holds {n} images; the API takes at most {MAX_IMAGES} per request")
 
-        try:
-            async with self.client.beta.messages.stream(**self._request()) as stream:
-                resp = await stream.get_final_message()
-        except anthropic.APIStatusError as exc:
-            if _permanent(exc):
-                raise FatalDecisionError(f"{type(exc).__name__}: {exc.message}") from exc
-            raise
+        loop = asyncio.get_running_loop()
+        start, delay, retries = loop.time(), 5.0, 0
+        while True:  # the SDK retries a few times itself; past that, rate limits and overload are waited out
+            try:
+                async with self.client.beta.messages.stream(**self._request()) as stream:
+                    resp = await stream.get_final_message()
+                break
+            except anthropic.APIStatusError as exc:
+                if _permanent(exc):
+                    raise FatalDecisionError(f"{type(exc).__name__}: {exc.message}") from exc
+                problem = exc
+            except anthropic.APIConnectionError as exc:  # timeouts included
+                problem = exc
+            if loop.time() - start + delay > RETRY_FOR_S:
+                raise RuntimeError(f"still failing after {RETRY_FOR_S / 60:.0f} min: {type(problem).__name__}: {problem}") from problem
+            retries += 1
+            await asyncio.sleep(delay * random.uniform(0.8, 1.2))
+            delay = min(delay * 2, 60.0)
         usage = resp.usage
         info = {
             "model": resp.model,  # the model that produced the response: a fallback model, if one stepped in
             "stop_reason": resp.stop_reason,
             "request_id": stream.request_id,
+            "retries": retries,
+            "waited_s": round(loop.time() - start, 1) if retries else 0.0,
             "usage": {
                 "input": usage.input_tokens,
                 "cache_write": usage.cache_creation_input_tokens,
