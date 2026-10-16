@@ -1,20 +1,22 @@
 """A brick model: a random build of toy bricks on a baseplate, and the rules for building it.
 
-The model is generated, never taken from a catalogue, but it is a thing: a house with a door,
-windows, a stepped roof and a chimney, a path and trees; a castle with towers, battlements, a gate,
-a flag and sometimes a moat; a bridge arched over a river; a lighthouse on a rocky island; a temple
-stepping up to a shrine. The seed picks which, its size and colours and which side it faces. The
-four designs of the benchmark (DESIGNS) can also be asked for by name, easiest to hardest:
+The model is generated, never taken from a catalogue, but it is a thing. The five designs of the
+benchmark (DESIGNS), each with the same number of parts at every size (PARTS):
 
-  pyramid  a hollow stepped pyramid: stacking, but only ever from the bottom up
-  house    one hollow room under a roof whose eaves hang over the path, trees with crowns
-  castle   walls round a courtyard, towers at the corners, battlements, a keep, a moat
-  village  houses on both banks of a river, a bridge arched over it, trees and a boat
+  pyramid  Egyptian (fine steps, a casing or a gold capstone) or Mayan (terraces, a stair, a temple on top)
+  tower    an Eiffel-style tower on four legs: arches, two platforms, a tapering middle and an antenna
+  castle   four corner towers with roofs or battlements, curtain walls, a gateway and a drawbridge
+  forest   six trees, leafy (green, autumn, apple) or pine, each somewhere in its own plot
+  village  nine houses, each in its own plot with room round it: cottages, town houses, hipped and
+           flat roofs, a lean-to, a chapel with a steeple; no two coloured alike
 
-Each is the same design at every size. Asked for a number of bricks (TIERS: 50, 100, 200, 300), every
-design comes out with exactly that many, as every jigsaw board of one size has the same number of
-pieces: the baseplate is sized to the design (a castle of 100 bricks needs fewer studs than a pyramid
-of 100) and bricks are split or joined until the count is right. The shape is cut layer by layer into
+A lighthouse and a temple are extras. The seed picks the design's style, colours and which side it faces.
+
+Each is the same design at every size. Asked for a number of bricks (TIERS: 36, 144, 324, the jigsaw's
+6x6, 12x12 and 18x18), every design comes out with exactly that many, as every jigsaw board of one size
+has the same number of pieces: the design is drawn in proportion to its size's baseplate (PLATES: 12, 18
+or 24 studs, the same for every design), a little bigger or smaller if need be, and bricks are split or
+joined until the count is right. The shape is cut layer by layer into
 standard bricks, 1x1 up to 2x4. Every brick rests on at least
 one stud of a brick below it, so the model can always be built from the bottom up, and roofs, eaves,
 arches, galleries and treetops hang out over gaps, held only by the bricks they reach: they have to
@@ -409,10 +411,13 @@ def _windows(lo: int, hi: int) -> list[int]:
 
 
 def _house(p: _Plan, x0: int, y0: int, a: int, b: int, walls: int, roof: int, door: int,
-           z0: int = 0, chimney: int | None = None, eaves: bool = True, hw: int | None = None) -> list[int]:
+           z0: int = 0, chimney: int | None = None, eaves: bool = True, hw: int | None = None,
+           ridge: str = "across", chimney_side: int | None = None) -> list[int]:
     """A house a studs wide and b deep with its door in the middle of the front wall, windows along
-    every wall once it's three layers high, and a stepped roof whose ridge runs left to right. Returns the
-    window columns in front."""
+    every wall once it's three layers high, and a roof: stepped up to a ridge running left to right
+    ("across") or front to back ("deep", the gable end to the front), stepped in from all four sides
+    ("hip"), or flat with a low wall round it once there's room ("flat"). Returns the window columns in
+    front."""
     hw = hw if hw is not None else 3 if b < 6 else 4  # layers of wall
     p.ring(x0, y0, z0, a, b, hw, walls)
     dw = 1 if a <= 3 else 2 - a % 2
@@ -429,26 +434,50 @@ def _house(p: _Plan, x0: int, y0: int, a: int, b: int, walls: int, roof: int, do
         for j in _windows(1, b - 1):
             p.put(x0, y0 + j, z, AZURE)
             p.put(x0 + a - 1, y0 + j, z, AZURE)
-    # The roof: two bands two studs wide, one up each slope, stepping in a stud a layer to the ridge,
-    # with the gable ends walled in under them. The bands hang a stud over the front and back walls.
-    e = 1 if eaves and y0 >= 1 and y0 + b < p.n else 0
-    r0, width = y0 - e, b + 2 * e
-    k = 0
-    while k <= width - 1 - k:
-        z = z0 + hw + k
-        for r in {k, k + 1, width - 2 - k, width - 1 - k}:
-            if k <= r <= width - 1 - k:
-                for i in range(a):
-                    p.put(x0 + i, r0 + r, z, roof)
-        for r in range(k + 2, width - 2 - k):
-            p.put(x0, r0 + r, z, walls)
-            p.put(x0 + a - 1, r0 + r, z, walls)
-        k += 1
+    top, e = z0 + hw, 0
+    if ridge == "flat":  # on a ceiling, once there's room, the roof inside a parapet: the walls going on up
+        if min(a, b) >= 3:
+            p.box(x0, y0, top, a, b, 1, walls)
+            p.box(x0 + 1, y0 + 1, top + 1, a - 2, b - 2, 1, roof)
+            p.ring(x0, y0, top + 1, a, b, 1, walls)
+        else:
+            p.box(x0, y0, top, a, b, 1, roof)
+        return front
+    if ridge == "hip":  # each layer a band two studs wide round the edge, a stud in from the layer below
+        k = 0
+        while 2 * k < min(a, b):
+            for i in range(k, a - k):
+                for j in range(k, b - k):
+                    if min(i - k, a - 1 - k - i, j - k, b - 1 - k - j) < 2:
+                        p.put(x0 + i, y0 + j, top + k, roof)
+            k += 1
+    else:
+        # Two bands two studs wide, one up each slope, stepping in a stud a layer to the ridge, with the
+        # gable ends walled in under them. Eaves hang the bands a stud over the walls under their edges.
+        deep = ridge == "deep"
+        width, length, lo = (a, b, x0) if deep else (b, a, y0)
+        e = 1 if eaves and lo >= 1 and lo + width < p.n else 0
+        r0, width = lo - e, width + 2 * e
+
+        def at(r: int, i: int) -> tuple[int, int]:  # r across the slopes, i along the ridge
+            return (r0 + r, y0 + i) if deep else (x0 + i, r0 + r)
+
+        k = 0
+        while k <= width - 1 - k:
+            for r in {k, k + 1, width - 2 - k, width - 1 - k}:
+                if k <= r <= width - 1 - k:
+                    for i in range(length):
+                        p.put(*at(r, i), top + k, roof)
+            for r in range(k + 2, width - 2 - k):
+                p.put(*at(r, 0), top + k, walls)
+                p.put(*at(r, length - 1), top + k, walls)
+            k += 1
     if chimney is not None and a >= 4:  # up the back wall and out through the roof
-        cx = x0 + p.rng.choice((1, a - 2))
+        side = chimney_side if chimney_side is not None else p.rng.randrange(2)
+        cx = x0 + (1, a - 2)[side]
         # Over eaves it starts a layer up: on the bottom layer of roof, the eave stud behind it hangs out
         # over nothing and is held only by the roof stud the chimney would take.
-        for z in range(z0 + hw + e, z0 + hw + k + 1):
+        for z in range(top + (e if ridge == "across" else 0), top + k + 1):
             p.put(cx, y0 + b - 1, z, chimney)
     return front
 
@@ -749,34 +778,85 @@ def _forest(p: _Plan, u: float) -> None:
                 layer(inner - 2, 1)
 
 
+# The village's houses: nine of these ten, so every village has a mix. Each kind's size at the smallest
+# scale, as ranges across, deep and of wall height; a house's place in each range is drawn once, for
+# every size.
+HOUSES = ("cottage", "cottage", "cottage", "town house", "town house", "hipped", "hipped", "flat roof",
+          "lean-to", "chapel")
+HOUSE_SIZES = {
+    "cottage": ((2, 3), (2, 2.75), (1, 1.5)),
+    "town house": ((2, 2.25), (2.25, 3), (1.75, 2.25)),  # narrow, tall, gable end to the street
+    "hipped": ((2.5, 3), (2.5, 3), (1, 1.5)),
+    "flat roof": ((2.5, 3), (2, 2.75), (1.25, 1.75)),
+    "lean-to": ((2.75, 3), (2, 2.75), (1.25, 1.75)),  # a cottage with a lower shed at one side
+    "chapel": ((2.5, 2.75), (3.5, 4), (1.5, 2)),  # long, gable to the front, a steeple over the door
+}
+HOUSE_COLOURS = ((WHITE, RED), (WHITE, BLACK), (WHITE, BLUE), (WHITE, ORANGE), (YELLOW, RED),
+                 (YELLOW, BLACK), (YELLOW, ORANGE), (YELLOW, BLUE), (RED, BLACK), (ORANGE, BLACK))  # walls, roof
+
+
 def _village(p: _Plan, u: float) -> None:
-    """Nine houses in a three by three grid of plots, no two alike: white, yellow or brick-red walls, roofs
-    of red tile, black slate or blue; small cottages and bigger houses, deeper or shallower, the bigger ones
-    with windows and a chimney and a garden path from the door to the edge of the plot."""
+    """Nine houses, one to a plot in a three by three grid, each somewhere in its plot with a gap of
+    green round it, no two alike: cottages, narrow town houses with their gables to the street, hipped
+    roofs, flat roofs, a cottage with a lean-to, a chapel with a steeple; walls of white, yellow, brick or
+    timber under roofs of tile, slate, blue or terracotta, no two the same; the bigger ones with windows
+    and a chimney. Some face the side."""
     n, rng = p.n, p.rng
-    houses = [(rng.choice((2, 3, 4)), rng.choice((2, 2, 3)), rng.choice((1, 1, 2))) for _ in range(9)]  # across, deep, walls
-    colours = [rng.choice(((WHITE, RED), (YELLOW, RED), (RED, BLACK), (WHITE, BLACK), (YELLOW, BLACK), (WHITE, BLUE))) for _ in range(9)]
+    kinds = rng.sample(HOUSES, 9)
+    colours = rng.sample(HOUSE_COLOURS, 9)
     doors = [rng.choice((ORANGE, ORANGE, BLUE, BLACK)) for _ in range(9)]
-    sideways = [rng.random() < 0.35 for _ in range(9)]
-    lot = n / 3
-    room = int(lot) - 1  # a stud between plots at least
-    for k, (a0, b0, h0) in enumerate(houses):
-        i, j = k % 3, k // 3
-        a, b, hw = min(room, _u(a0, u)), min(room, _u(b0, u)), _u(h0, u)
-        w, roof = colours[k]
-        x0 = int(i * lot + (lot - a) / 2)
-        y0 = int(j * lot) + max(1, int((lot - b) / 2)) if lot - b >= 2 else int(j * lot + (lot - b) / 2)
-        chimney = (WHITE if w != WHITE else RED) if max(a, b) >= 4 and hw >= 2 else None
-        if sideways[k]:  # built facing the front, then turned so its door faces the side
+    sizes = [(rng.random(), rng.random(), rng.random()) for _ in range(9)]  # where in its ranges each house is
+    spots = [(rng.random(), rng.random()) for _ in range(9)]  # where in its plot
+    sideways = [rng.random() < 0.4 for _ in range(9)]
+    extras = [(rng.random() < 0.6, rng.randrange(2)) for _ in range(9)]  # a chimney (on the left or right); the lean-to's side
+    lot = int(n / 3)
+    gap = _u(1.4, n / 12)  # studs of green between neighbours, at least: 1, 2 or 3, however big the houses
+    room = lot - gap
+    for k in range(9):
+        kind, (w, roof), door = kinds[k], colours[k], doors[k]
+        (a0, a1), (b0, b1), (h0, h1) = HOUSE_SIZES[kind]
+        fa, fb, fh = sizes[k]
+        a, b = (min(room, max(2, _u(lo + f * (hi - lo), u))) for lo, hi, f in ((a0, a1, fa), (b0, b1, fb)))
+        hw = _u(h0 + fh * (h1 - h0), u)
+        px, py = (k % 3) * lot + gap // 2, (k // 3) * lot + gap // 2  # the plot's room, the gap split round it
+        x0 = px + int(spots[k][0] * (room - a + 1))
+        y0 = py + int(spots[k][1] * (room - b + 1))
+        chimney = (WHITE if w != WHITE else RED) if extras[k][0] and max(a, b) >= 4 and hw >= 2 else None
+        if kind in ("cottage", "hipped", "flat roof") and sideways[k]:  # built facing the front, then turned to face the side
             q = _Plan(n, rng)
-            _house(q, 0, 0, b, a, w, roof, doors[k], eaves=False, hw=hw, chimney=chimney)
+            _house(q, 0, 0, b, a, w, roof, door, eaves=False, hw=hw, chimney=chimney, chimney_side=extras[k][1],
+                   ridge={"cottage": "across", "hipped": "hip", "flat roof": "flat"}[kind])
             for (x, y, zz), slot in q.cells.items():
                 p.put(x0 + a - 1 - y, y0 + x, zz, slot)
-            continue
-        _house(p, x0, y0, a, b, w, roof, doors[k], eaves=False, hw=hw, chimney=chimney)
-        if hw >= 2 and y0 > int(j * lot):  # a garden path from the door to the edge of the plot
-            dw = 1 if a <= 3 else 2 - a % 2
-            p.box(x0 + (a - dw) // 2, int(j * lot), 0, dw, y0 - int(j * lot), 1, WHITE if w != WHITE else BLACK)
+        elif kind == "lean-to":
+            s = _u(1, u)  # the shed, a layer lower, roofed flat
+            main, left = a - s, extras[k][1] == 0
+            hx, sx = (x0 + s, x0) if left else (x0, x0 + main)
+            _house(p, hx, y0, main, b, w, roof, door, eaves=False, hw=hw, chimney=chimney, chimney_side=1 - extras[k][1])
+            hs = max(1, hw - _u(0.75, u))
+            p.box(sx, y0, 0, s, b, hs, w)
+            p.box(sx, y0, hs, s, b, 1, roof)
+            if hs >= 2:
+                p.box(sx, y0, 0, s, 1, min(2, hs), BLACK if w != BLACK else WHITE)  # its doors
+        elif kind == "chapel":
+            w = w if w in (WHITE, YELLOW) else WHITE
+            _house(p, x0, y0, a, b, w, roof, door, eaves=False, hw=hw, ridge="deep")
+            ts = 1 if a == 3 else 2 + a % 2 if a >= 4 else a  # a steeple over the door, centred on the gable
+            sx = x0 + (a - ts) // 2
+            st = hw + (a + 1) // 2 + _u(1, u)  # up past the ridge
+            p.box(sx, y0, 0, ts, ts, st, w)
+            if ts >= 2:
+                p.put(sx + ts // 2, y0, st - 1, BLACK)  # the belfry
+            size, z = ts, st
+            while size >= 1:  # the spire
+                p.box(sx + (ts - size) // 2, y0 + (ts - size) // 2, z, size, size, 1, roof)
+                size -= 2
+                z += 1
+            if hw >= 2:
+                p.box(sx + (ts - 1) // 2, y0, 0, 1, 1, min(2, hw), door)
+        else:
+            ridge = {"cottage": "across", "town house": "deep", "hipped": "hip", "flat roof": "flat"}[kind]
+            _house(p, x0, y0, a, b, w, roof, door, eaves=False, hw=hw, chimney=chimney, chimney_side=extras[k][1], ridge=ridge)
 
 
 SCENES = {  # what a model can be, and the smallest baseplate it fits on
