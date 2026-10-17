@@ -298,12 +298,16 @@ def generate(studs: int | None = None, seed: int = 0, palette: str = "bright", d
     return Model(studs, seed, palette, bricks_, poses, ids, theme, PARTS.get(design, 0))
 
 
+FACTORS = (1.0, 0.9, 1.1, 0.8, 1.2, 1.3, 0.7)  # scales tried for an exact count, as fractions of the baseplate's
+LEAN = {"forest"}  # designs with small extras they can do without at a size where they don't fit the count
+
+
 def _made_of(design: str, studs: int, bricks: int, key: str, cut_key: str, variant: int | None = None) -> tuple[str, list]:
     """The design on this baseplate in exactly so many bricks: drawn at its scale for the baseplate, or a
     little bigger or smaller (the same proportions) if that's what it takes, and cut to the exact count."""
     nominal = studs / 12
     tried, failed = [], set()
-    for f in (1.0, 0.9, 1.1, 0.8, 1.2, 1.3, 0.7):
+    for f in FACTORS:
         rng = random.Random(key)
         theme, shape = _shape(studs, rng, design, nominal * f, variant)
         usual = len(_tile(shape, random.Random(key), tries=2))
@@ -318,13 +322,33 @@ def _made_of(design: str, studs: int, bricks: int, key: str, cut_key: str, varia
             laid = _cut(shape, bricks, cut_key)
             if laid is not None:
                 return design, laid
+    # Now and then none of those works: the design needs more bricks than the count at the scale that fits
+    # the baseplate, and too few a size smaller (a forest of 36: six trees of six bricks at the least, and a
+    # tree with apples has nine). Then the design with fewer small extras, at the same scales.
+    if design in LEAN:
+        for f in FACTORS:
+            _, shape = _shape(studs, random.Random(key), design, nominal * f, variant, lean=True)
+            if len(shape) >= bricks:
+                laid = _cut(shape, bricks, f"{cut_key} lean {f}")
+                if laid is not None:
+                    return design, laid
+    # Or (none seen yet) finer steps of scale, nearest the baseplate's own first, and more cuts of each.
+    for f in sorted({round(0.6 + 0.05 * i, 2) for i in range(19)}, key=lambda f: (abs(f - 1), f)):
+        _, shape = _shape(studs, random.Random(key), design, nominal * f, variant)
+        if len(shape) >= bricks:
+            laid = _cut(shape, bricks, f"{cut_key} more {f}", tries=8)
+            if laid is not None:
+                return design, laid
     raise ValueError(f"The {design} on {studs} studs can't be made of exactly {bricks} bricks.")
 
 
-def _shape(n: int, rng: random.Random, design: str, u: float | None = None, variant: int | None = None) -> tuple[str, dict[Cell, int]]:
-    """A model for an n x n baseplate, as what it is and a colour slot per filled cell."""
+def _shape(n: int, rng: random.Random, design: str, u: float | None = None, variant: int | None = None,
+           lean: bool = False) -> tuple[str, dict[Cell, int]]:
+    """A model for an n x n baseplate, as what it is and a colour slot per filled cell. `lean`: with fewer of
+    the small extras (for a design that has some, see LEAN), when the full design can't be cut to a count."""
     turn = rng.random() < 0.5  # face the front or the right: the two sides the front view shows
     p = _Plan(n, rng, variant)
+    p.lean = lean
     if design in DESIGNS:
         SCENES[design][0](p, n / 12 if u is None else u)
     else:
@@ -342,6 +366,7 @@ class _Plan:
     def __init__(self, n: int, rng: random.Random, variant: int | None = None) -> None:
         self.n, self.rng = n, rng
         self.variant = variant  # the seed, where a design's main style goes round in turn with it
+        self.lean = False  # fewer small extras: see _shape
         self.cells: dict[Cell, int] = {}
 
     def style(self, options: tuple):
@@ -746,6 +771,8 @@ def _forest(p: _Plan, u: float) -> None:
         y0 = int(j * lh + spots[k][1] * (lh - cw))
         tx, ty = x0 + (cw - tw) // 2, y0 + (cw - tw) // 2
         z = _u(tall[k] - 0.6 * pine, u)
+        if p.lean:  # a layer less of trunk (it takes a brick a layer at the smallest size)
+            z = max(1, z - 1)
         p.box(tx, ty, 0, tw, tw, z, ORANGE)  # the trunk
 
         def layer(w: int, h: int) -> None:
@@ -769,7 +796,7 @@ def _forest(p: _Plan, u: float) -> None:
             layer(1, one)  # the tip, a single stud
         else:
             layer(cw, max(1, cw // 2 - 1))  # the full crown
-            if apples[k] and colour == LIME:  # an apple tree: red apples round the rim of the crown
+            if apples[k] and colour == LIME and not p.lean:  # an apple tree: red apples round the rim of the crown
                 for ax, ay in ((x0, y0 + cw // 2), (x0 + cw - 1, y0 + (cw - 1) // 2), (x0 + cw // 2, y0 + cw - 1)):
                     p.put(ax, ay, z, RED)
             if inner >= 1:
@@ -899,6 +926,7 @@ def _tile_once(shape: dict[Cell, int], rng: random.Random, bias: float = 2.0, si
     """
     laid: list[tuple[int, int, int, Pose]] = []
     below: dict[tuple[int, int], int] = {}  # which brick (index into laid) fills each cell of the layer below
+    rects = sorted({(l, w) if turn == 0 else (w, l) for w, l in sizes for turn in ((0,) if w == l else (0, 1))}, key=lambda r: r[0] * r[1])
     for z in range(1 + max((c[2] for c in shape), default=-1)):
         free = {(x, y): s for (x, y, zz), s in shape.items() if zz == z}
         here: dict[tuple[int, int], int] = {}
@@ -917,14 +945,34 @@ def _tile_once(shape: dict[Cell, int], rng: random.Random, bias: float = 2.0, si
                             if all(free.get(c) == slot for c in cells) and any(held(c) for c in cells):
                                 yield w, l, turn, x0, y0, cells
 
+        def reachable(cell: tuple[int, int]) -> bool:
+            """Some brick fits over this cell and reaches a held one (what `fits` finds, only faster to ask)."""
+            slot, cx, cy = free[cell], cell[0], cell[1]
+            for dx, dy in rects:
+                for x0 in range(cx - dx + 1, cx + 1):
+                    for y0 in range(cy - dy + 1, cy + 1):
+                        reaches = False
+                        for i in range(dx):
+                            for j in range(dy):
+                                c = (x0 + i, y0 + j)
+                                if free.get(c) != slot:
+                                    break
+                                reaches = reaches or held(c)
+                            else:
+                                continue
+                            break
+                        else:
+                            if reaches:
+                                return True
+            return False
+
         def strands(cells: list[tuple[int, int]]) -> bool:
             """Laying a brick on these cells would leave a nearby cell over the gap out of reach."""
             x_lo, x_hi = min(c[0] for c in cells) - 3, max(c[0] for c in cells) + 3
             y_lo, y_hi = min(c[1] for c in cells) - 3, max(c[1] for c in cells) + 3
             taken = {c: free.pop(c) for c in cells}
             try:
-                return any(not held(h) and next(fits(h), None) is None
-                           for h in free if x_lo <= h[0] <= x_hi and y_lo <= h[1] <= y_hi)
+                return any(not reachable(h) for h in over_gap if h in free and x_lo <= h[0] <= x_hi and y_lo <= h[1] <= y_hi)
             finally:
                 free.update(taken)
 
@@ -942,7 +990,8 @@ def _tile_once(shape: dict[Cell, int], rng: random.Random, bias: float = 2.0, si
                 here[c] = len(laid)
             laid.append((w, l, slot, Pose(x0, y0, z, turn)))
 
-        hanging = sorted((c for c in free if not held(c)), key=lambda c: (sum(1 for _ in fits(c)), rng.random()))
+        over_gap = [c for c in free if not held(c)]
+        hanging = sorted(over_gap, key=lambda c: (sum(1 for _ in fits(c)), rng.random()))
         rest = sorted(c for c in free if held(c))
         rng.shuffle(rest)
         for c in hanging + rest:

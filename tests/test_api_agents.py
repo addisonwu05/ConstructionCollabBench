@@ -137,6 +137,20 @@ def test_gemini_plays_through_the_chat_api_and_keeps_its_thought_signatures():
     assert summary["agents"]["Ada"]["say_ok"] == 1
 
 
+def test_a_call_that_cant_be_read_is_answered_in_its_place():
+    w = world()
+    call = lambda cid, name, args: {"id": cid, "type": "function", "function": {"name": name, "arguments": args}}  # noqa: E731
+    fake = FakeChat({
+        "Ada": [{"role": "assistant", "content": None, "tool_calls": [
+            call("c1", "say", '{"message": "hi", "to": []}'), call("c2", "place", '{"piece": "P0'), call("c3", "read_whiteboard", "{}")]}],
+        "Ben": [],
+    })  # FakeChat checks the answers come in the calls' order
+    http = httpx.AsyncClient(transport=httpx.MockTransport(fake))
+    asyncio.run(SimRuntime(w, [ChatAgent(n, w, http, "k", "gemini-3.8-flash") for n in PEOPLE], limits=Limits(time_limit=60)).run())
+    outs = [m for m in fake.requests["Ada"][1] if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in outs] == ["c1", "c2", "c3"] and outs[1]["content"] == UNREADABLE
+
+
 def test_permanent_errors_stop_the_run():
     def refuse(request):
         return httpx.Response(400, json={"error": {"message": "unsupported parameter: tool_choice"}})

@@ -161,7 +161,8 @@ class _Canvas:
         edge[:, :-1] |= edge[:, 1:]
         edge[:-1, :] |= edge[1:, :]
         rgb = self.rgb
-        lum = rgb @ np.array([0.3, 0.59, 0.11], np.float32)
+        # (Written out: `rgb @ weights` on an array this size can take a minute on some numpy builds.)
+        lum = rgb[..., 0] * 0.3 + rgb[..., 1] * 0.59 + rgb[..., 2] * 0.11
         dark = edge & (lum < 70)  # an outline on a dark brick is lighter, or it wouldn't show
         rgb[edge & ~dark] *= 0.38
         rgb[dark] = rgb[dark] * 0.4 + 120 * 0.6

@@ -30,7 +30,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from .analysis import conversation
+from .analysis import conversation, said
 from .bricks import Build, Model, Pose, footprint, score
 from .scores import CHECKPOINTS
 
@@ -159,7 +159,7 @@ def analyze_bricks(records: list[dict], model: Model) -> dict:
         "first_message_s": talk["says"][0][1]["t"] if talk["says"] else None,
         "first_placement_s": next((a["t"] for a in actions if a["name"] == "place" and a["ok"]), None),
         "time_to_complete_s": end["summary"]["time_s"] if complete else None,
-        "words_per_right_brick": round(sum(len(s["args"].get("message", "").split()) for _, s in talk["says"]) / max(1, final_scores["bricks_exact"]), 2),
+        "words_per_right_brick": round(sum(len(said(s).split()) for _, s in talk["says"]) / max(1, final_scores["bricks_exact"]), 2),
     }
 
 

@@ -30,6 +30,7 @@ from __future__ import annotations
 import asyncio
 import heapq
 import itertools
+import math
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -348,9 +349,19 @@ class _Core:
             secs = float(action.args.get("seconds", self.timing.idle_wait))
         except (TypeError, ValueError):
             secs = self.timing.idle_wait
+        if secs != secs:  # NaN (JSON allows it): it would scramble the clock's queue
+            secs = self.timing.idle_wait
         return min(max(secs, 1.0), self.timing.max_wait)
 
     # ---- act ---------------------------------------------------------------------------------
+
+    def _duration(self, agent: str, action: Action) -> float:
+        """How long an action takes; a second if its arguments are too garbled to say (it will fail anyway)."""
+        try:
+            dur = float(self.world.duration(agent, action.name, action.args))
+        except (TypeError, ValueError, AttributeError, KeyError, IndexError, ArithmeticError):
+            return 1.0
+        return dur if math.isfinite(dur) and dur >= 0 else 1.0
 
     def _apply(self, agent: str, action: Action, start: float, t: float) -> list[tuple[str, Event]]:
         """Carry out one action at time t; returns (listener, event) pairs that should wake someone."""
@@ -614,7 +625,7 @@ class SimRuntime(_Core):
         actions, wait = self._plan(agent, d)
         plan = []
         for a in actions:
-            dur = self.world.duration(agent, a.name, a.args)
+            dur = self._duration(agent, a)
             self._push(s + dur, "act", agent, (a, s))
             plan.append((s, s + dur, a))
             s += dur
@@ -693,7 +704,7 @@ class WallRuntime(_Core):
             actions, wait = self._plan(agent, d)
             for a in actions:
                 start = self._clock()
-                dur = self.world.duration(agent, a.name, a.args)
+                dur = self._duration(agent, a)
                 st.plan = [(start, start + dur, a)]
                 await asyncio.sleep(dur)
                 if self.stop_reason is not None:

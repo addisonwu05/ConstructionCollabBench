@@ -278,7 +278,7 @@ class TableRules:
             return False, ["There's no talking or writing in this game." if self.comms == "none" else "There's no whiteboard in this game."], {}
         try:
             return handler(agent, t, **args)
-        except (TypeError, ValueError, AttributeError, KeyError) as exc:
+        except (TypeError, ValueError, AttributeError, KeyError, IndexError, ArithmeticError) as exc:  # (1e999 reads as infinity)
             return False, [f"Couldn't do that: {type(exc).__name__}: {exc}"], {}
 
     def _do_read_whiteboard(self, agent: str, t: float) -> tuple[bool, Content, dict]:

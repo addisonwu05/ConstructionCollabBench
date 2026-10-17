@@ -142,16 +142,17 @@ class _ApiAgent:
         self.items: list[dict] = []  # the conversation as sent; it only ever grows
         self.pending: dict[str, str] = {}  # calls the agent answers itself next turn (cut off, unreadable)
         self.called: dict[str, str] = {}  # call id -> tool name, to say which call pictures came from
+        self.order: list[str] = []  # the last turn's call ids, in the order they were made
 
     # ---- speculation --------------------------------------------------------------------------
 
     def snapshot(self) -> tuple:
-        return len(self.items), dict(self.pending), dict(self.called)
+        return len(self.items), dict(self.pending), dict(self.called), list(self.order)
 
     def restore(self, snapshot: tuple) -> None:
-        n, pending, called = snapshot
+        n, pending, called, order = snapshot
         del self.items[n:]
-        self.pending, self.called = dict(pending), dict(called)
+        self.pending, self.called, self.order = dict(pending), dict(called), list(order)
 
     # ---- one turn -----------------------------------------------------------------------------
 
@@ -172,6 +173,10 @@ class _ApiAgent:
             answers.append((r.call_id, text))
         answers += list(self.pending.items())
         self.pending = {}
+        # in the order the calls were made: a call that couldn't be read is answered in its place, not last
+        # (Gemini pairs answers with calls by position)
+        place = {cid: i for i, cid in enumerate(self.order)}
+        answers.sort(key=lambda a: place.get(a[0], len(place)))
         return answers, parts + [p for p in obs.content if not isinstance(p, str) or p]
 
     async def _post(self, body: dict) -> dict:
@@ -219,6 +224,7 @@ class _ApiAgent:
         """Actions from (call id, tool name, JSON arguments). A call whose arguments don't parse isn't
         carried out; the agent is told so next turn."""
         actions = []
+        self.order = [call_id for call_id, _, _ in raw]
         for i, (call_id, name, args) in enumerate(raw):
             self.called[call_id] = name
             try:

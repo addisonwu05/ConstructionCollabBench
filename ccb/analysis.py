@@ -86,6 +86,11 @@ def _where(state: dict | None) -> tuple:
     return state.get("at"), _cell(state["cell"]) if state.get("cell") is not None else None
 
 
+def said(a: dict) -> str:
+    """What a say action said, as text (the details have it as said; a model may send a message that isn't a string)."""
+    return str((a.get("details") or {}).get("message") or a["args"].get("message") or "")
+
+
 def conversation(acts: list[tuple[int, dict]], decided_on: dict[int, int | None]) -> dict:
     """Measures of talk that don't depend on what's on the table (the brick analysis uses them too): utterances
     overlapping in time, questions put to one person and answered, gives with no words. `acts` are (log position,
@@ -100,7 +105,7 @@ def conversation(acts: list[tuple[int, dict]], decided_on: dict[int, int | None]
     questions, answered = 0, 0
     for qpos, q in says:
         to = q["details"].get("to") or []
-        if len(to) != 1 or "?" not in q["args"].get("message", ""):
+        if len(to) != 1 or "?" not in said(q):
             continue
         questions += 1
         target, asker = to[0], q["agent"]
@@ -313,7 +318,7 @@ def analyze(records: list[dict], homes: dict[str, tuple[int, int]], rows: int, c
         "first_message_s": says[0][1]["t"] if says else None,
         "first_placement_s": next((a["t"] for a in actions if a["name"] == "place" and a["ok"]), None),
         "time_to_complete_s": end["summary"]["time_s"] if complete else None,
-        "words_per_correct_piece": round(sum(len(s["args"].get("message", "").split()) for _, s in says) / max(1, len(correct)), 2),
+        "words_per_correct_piece": round(sum(len(said(s).split()) for _, s in says) / max(1, len(correct)), 2),
     }
 
 

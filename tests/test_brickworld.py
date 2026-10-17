@@ -47,6 +47,17 @@ def test_a_plain_baseplate_size_still_works(design):
         assert m.parts == PARTS[design] and len(m.cells()) == len(shape), "every stud of the design is cut into bricks"
 
 
+def test_a_forest_too_full_for_36_bricks_leaves_out_its_extras():
+    # Six trees take 36 bricks at the least; seed 18's are a brick over (and seed 6 has apples), so at 36 they
+    # come without apples and with shorter trunks, and at 144 in full.
+    for seed in (6, 18):
+        m = generate(None, seed, design="forest", bricks=36)
+        b = Build(m.studs)
+        assert len(m.bricks) == 36 and all(b.place(m.bricks[x], m.poses[x].x, m.poses[x].y, m.poses[x].turn).z == m.poses[x].z for x in m.order)
+    full = generate(None, 6, design="forest", bricks=144)
+    assert any(b.color == "red" for b in full.bricks.values()), "apples where there's room"
+
+
 def test_every_size_is_the_same_model():
     for d in DESIGNS:
         small, big = generate(None, 1, design=d, bricks=36), generate(None, 1, design=d, bricks=324)
@@ -206,6 +217,42 @@ def test_fuzzing_never_breaks_the_world():
     assert _held(w.build, w.model.bricks)
     assert set(w.area) | set(w.build.poses) == set(w.model.bricks)
     assert not set(w.area) & set(w.build.poses), "every brick is either loose or on the model, never both"
+
+
+def test_garbled_calls_are_refused_not_fatal():
+    # What a model might send: numbers out of range (1e999 reads as infinity), counts far past what there is,
+    # a message that isn't text. Each is refused or carried out; none stops the run.
+    team = ["Ada", "Ben"]
+    w = BrickWorld(generate(None, 0, design="castle", bricks=36), team)
+    k = next(iter(w.kinds))
+    there = sum(1 for kind in w.kind_of.values() if kind == k)
+    assert w.duration("Ada", "take", {"bricks": [{"brick": k, "count": 10**6}]}) == w.duration("Ada", "take", {"bricks": [{"brick": k, "count": there}]})
+    for name, args in (("place", {"brick": k, "at": "A1", "turn": float("inf")}), ("remove", {"at": "A1", "layer": float("inf")}),
+                       ("edit_note", {"note": float("inf"), "text": "x"})):
+        ok, content, _ = w.act("Ada", name, args, 0.0)
+        assert not ok and "Couldn't" in content[0]
+
+    class Garbled:
+        name = "Ada"
+
+        def __init__(self):
+            self.turn = 0
+
+        async def decide(self, obs):
+            from ccb.runtime import Action, Decision
+            self.turn += 1
+            calls = [Action(f"c{self.turn}a", "say", {"message": 5, "to": []}), Action(f"c{self.turn}b", "wait", {"seconds": float("nan")})]
+            return Decision(calls, 100)
+
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        rec = Recorder(Path(tmp) / "events.jsonl")
+        rec.log("start", agents=team, pieces=w.piece_states())
+        w.model.save(Path(tmp))
+        s = asyncio.run(SimRuntime(w, [Garbled(), BrickOracleAgent("Ben", w, team)], limits=Limits(time_limit=600), recorder=rec).run())
+        rec.close()
+        assert s["stop_reason"] in ("complete", "time_limit")
+        assert analyze_brick_run(Path(tmp))["scores"], "the analysis reads a run with odd arguments in it"
 
 
 def test_run_py_writes_a_brick_run(tmp_path):

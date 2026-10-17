@@ -230,7 +230,8 @@ class BrickWorld(TableRules):
             n = _words(args.get("message" if name == "say" else "text"))
         elif unit == "brick":
             want, _ = self._wanted(args.get("bricks"), agent)
-            n = sum(c for _, c in want)
+            there = Counter(self.kind_of.values())
+            n = sum(min(c, there[k]) for k, c in want)  # no more than there are of a kind, however many were asked for
         elif unit == "kind in view":
             n = sum(len(self.counts(a)) for a in self._resolve_area(args.get("where", ""), agent) or [])
         else:
