@@ -158,6 +158,10 @@ room (the bigger houses get doors and windows). The scale is nudged a little eit
 nominal value, and bricks are split or joined, until the count is exact; every brick still stands on
 something. Each design has its own number of parts, fixed at every size:
 
+![The five designs at 36, 144 and 324 bricks, seed 0](docs/brick_designs.png)
+
+(More seeds at 144 bricks, where the styles go round: [docs/brick_styles_144.png](docs/brick_styles_144.png). Draw your own with `python -m ccb.brickgallery --seeds 0,1,2 --bricks 36,144`.)
+
 | `--design` | parts | what it is | 36 bricks (12×12) | 144 (18×18) | 324 (24×24) |
 |---|---|---|---|---|---|
 | `pyramid` | 1 | Egyptian (fine steps on a slab of desert sand, a white casing or a gold capstone, an entrance) or Mesoamerican (four terraces, a stairway up the front and sometimes the back, a temple painted red or Maya blue on top): only ever bottom to top | 4 layers · 15 kinds | 7 · 16 | 8 · 18 |
@@ -181,6 +185,7 @@ python run.py --design village --bricks 144 --agents 3             # three Claud
 python run.py --design castle --bricks 324 --scripted oracle         # no API calls
 python sweep.py --vary agents=1,2,4,8 --vary design=pyramid,tower,castle,forest,village --vary bricks=36,144,324 --scripted
 python -m ccb.brickplay --design forest --bricks 36                  # build it yourself in the browser, alone or together
+python -m ccb.brickgallery --seeds 0,1,2,3 --bricks 144             # a sheet of the designs, no API calls
 ```
 
 A brick run writes `model.json`, `box.png`, the log and transcripts as usual, a `replay.html` with the
@@ -452,6 +457,7 @@ ccb/brickdraw.py   pictures of bricks: box, build from any side, piles sorted by
 ccb/brickagents.py scripted builders for the brick table (oracle, fuzzer)
 ccb/brickanalysis.py, ccb/brickreplay.py   a brick run's measures and its replay page
 ccb/brickplay.py   build a brick model in the browser (page: brickplay_template.html)
+ccb/brickgallery.py  a picture sheet of the designs (docs/brick_designs.png)
 ccb/runtime.py     turn-free runtimes: simulated clock (discrete-event) and wall clock
 ccb/agents.py      ClaudeAgent; OracleAgent, RandomAgent and IdleAgent for running without the API
 ccb/team.py        team files: per-agent model, effort, prompt, tools, box
