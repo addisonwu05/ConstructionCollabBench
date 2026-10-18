@@ -58,6 +58,15 @@ def test_a_forest_too_full_for_36_bricks_leaves_out_its_extras():
     assert any(b.color == "red" for b in full.bricks.values()), "apples where there's room"
 
 
+def test_the_village_leaves_its_middle_open():
+    # Nine houses round a green, every house in a plot round the edge: nothing in the middle to see past.
+    for seed in range(6):
+        for count in TIERS:
+            m = generate(None, seed, design="village", bricks=count)
+            n, d = m.studs, max(1, int(2.75 * m.studs / 12 + 0.5))
+            assert not [c for c in m.cells() if d <= c[0] < n - d and d <= c[1] < n - d], (seed, count)
+
+
 def test_every_size_is_the_same_model():
     for d in DESIGNS:
         small, big = generate(None, 1, design=d, bricks=36), generate(None, 1, design=d, bricks=324)
@@ -181,6 +190,7 @@ def test_prompt_and_tools_follow_the_game():
     assert "brick model" in text and "an 8 x 8 baseplate" in text and "jigsaw" not in text and "whiteboard" not in text
     names = [t["name"] for t in tools_for(w, "Ada")]
     assert "place" in names and "look_at_model" in names and "try_fit" not in names and "write_note" not in names
+    assert {"attach", "lift"} <= set(names) and "plate of your own" in text and "Anyone can look at anyone's plate" in text
     solo = [t["name"] for t in tools_for(BrickWorld(w.model, ["Ada"]), "Ada")]
     assert "give" not in solo and "say" not in solo and "wait" not in solo
 
@@ -196,11 +206,97 @@ def test_prompt_and_tools_follow_the_game():
         strict(t["input_schema"])
 
 
+# ---- plates and sections ------------------------------------------------------------------------------
+
+
+def _target(m: Model) -> Build:
+    b = Build(m.studs)
+    for bid in m.order:
+        b.place(m.bricks[bid], m.poses[bid].x, m.poses[bid].y, m.poses[bid].turn)
+    return b
+
+
+def _on_plate(w: BrickWorld, who: str, bids: list[str]) -> None:
+    """Build these bricks of the model on someone's plate, where the box has them."""
+    m, L = w.model, w.labeler(who)
+    for bid in [b for b in m.order if b in bids]:
+        p = m.poses[bid]
+        ok, out, d = w.act(who, "place", {"brick": L(w.kind_of[bid]), "at": f"{chr(65 + p.x)}{p.y + 1}", "turn": p.turn, "on": "plate"}, 1.0)
+        assert ok and d["placed"] == [] and d["on"] == who, out
+
+
+def test_a_section_built_on_a_plate_goes_on_whole_and_anyone_can_look_at_it():
+    m = generate(None, 0, design="forest", bricks=36)
+    w = BrickWorld(m, ["Ada", "Ben"])
+    trees = _target(m).sections(m.bricks)
+    assert len(trees) == m.parts, "each tree is a section of its own"
+    _on_plate(w, "Ada", trees[0])
+    assert not w.build.poses and len(w.plates["Ada"].poses) == len(trees[0]), "on Ada's plate, not on the model"
+    assert sum(s["at"] == "plate:Ada" for s in w.piece_states().values()) == len(trees[0])
+    ok, seen = w.view_model("Ben", "front", 2.0, "Ada")  # not secretive: anyone looks at anyone's plate
+    assert ok and seen[0].startswith("At 2.0s, Ada's plate") and "Section 1:" in seen[0] and not isinstance(seen[1], str)
+    assert "On plates: Ada's" in w.status("Ben") and any("Ada's plate" in x for x in w.view_table("Ben", "Ada")[1] if isinstance(x, str))
+    low = min(trees[0], key=lambda b: (m.poses[b].z, m.poses[b].y, m.poses[b].x))
+    stud = f"{chr(65 + m.poses[low].x)}{m.poses[low].y + 1}"
+    ok, out, d = w.act("Ada", "attach", {"section": stud, "to": "", "turns": 0}, 3.0)
+    assert ok and "over the same studs" in out[0] and d["correct"] == len(trees[0]) == len(d["placed"])
+    assert w.n_correct() == len(trees[0]) and not w.plates["Ada"].poses
+    assert "pressed a section" in w.events[-1].describe("Ben", w.labeler("Ben"))
+
+
+def test_a_section_turns_and_shifts_as_one_and_lifts_off_whole():
+    m = generate(None, 0, design="forest", bricks=36)
+    w = BrickWorld(m, ["Ada", "Ben"])
+    tree = _target(m).sections(m.bricks)[0]
+    _on_plate(w, "Ada", tree)
+    cells = sorted((x, y, m.poses[b].z) for b in tree for x, y in footprint(m.bricks[b], m.poses[b].x, m.poses[b].y, m.poses[b].turn))
+    x0, y0 = cells[0][0], cells[0][1]
+    corner = f"{chr(65 + x0)}{y0 + 1}"
+    assert not w.act("Ada", "attach", {"section": corner, "to": f"{chr(64 + m.studs)}{m.studs}", "turns": 0}, 1.0)[0], "would hang off the edge"
+    ok, out, d = w.act("Ada", "attach", {"section": corner, "to": "F6", "turns": 1}, 2.0)
+    assert ok, out
+    # a quarter turn clockwise seen from above: what was a stud to the right of the corner is now a stud in front of it
+    turned = sorted((5 + (y - y0), 5 - (x - x0), z) for x, y, z in cells)
+    assert sorted(w.build.at) == sorted(turned)
+    # lifted off whole onto Ben's plate, where it stood; then his plate is in the way of lifting it again
+    ok, out, d = w.act("Ben", "lift", {"at": "F6", "layer": 0}, 3.0)
+    assert ok and not w.build.poses and sorted(w.plates["Ben"].at) == sorted(turned) and len(d["bricks"]) == len(tree)
+    ok, out, d = w.act("Ben", "attach", {"section": "F6", "to": "", "turns": 0}, 4.0)
+    assert ok and not w.act("Ada", "place", {"brick": w.labeler("Ada")(w.kind_of[tree[0]]), "at": "F6", "turn": 0, "on": "Ben"}, 5.0)[0], \
+        "only Ben builds on Ben's plate"
+
+
+def test_whatever_hangs_from_a_brick_comes_off_with_it():
+    # Pressed on whole, a section can hang a brick under the one that holds it: taking that one off takes both.
+    m = generate(None, 0, design="village", bricks=144)
+    w = BrickWorld(m, ["Ada"])
+    L, c = w.labeler("Ada"), w.counts("common")
+    one = max((k for k, b in w.kinds.items() if (b.w, b.l) == (1, 1)), key=lambda k: c[k])
+    two = next(k for k, b in w.kinds.items() if (b.w, b.l) == (1, 2))
+    for at, on in (("A1", "model"), ("A1", "model"), ("C1", "plate"), ("D1", "plate")):
+        assert w.act("Ada", "place", {"brick": L(one), "at": at, "turn": 0, "on": on}, 0.0)[0]
+    assert w.act("Ada", "place", {"brick": L(two), "at": "C1", "turn": 0, "on": "plate"}, 0.0)[0]
+    ok, out, d = w.act("Ada", "attach", {"section": "C1", "to": "A1", "turns": 0}, 1.0)
+    assert ok and d["low"] == 3, "it stops on the stack at A1, its other foot hanging over B1"
+    ok, out, d = w.act("Ada", "remove", {"at": "B1", "layer": 0, "on": "model"}, 2.0)
+    assert ok and len(d["hanging"]) == 1 and "With it came" in out[0] and len(w.build.poses) == 3
+    assert all(any(w.build.poses[x].z == 0 for x in s) for s in w.build.sections(m.bricks))
+
+
+def test_nothing_goes_in_under_an_overhang_even_after_what_was_under_it_comes_off():
+    b = Build(4)
+    bricks = {i: Brick(i, *size, "red") for i, size in (("B", (1, 1)), ("C", (1, 1)), ("D", (1, 1)), ("E", (1, 2)), ("F", (1, 1)))}
+    b.place(bricks["B"], 0, 0, 0), b.place(bricks["C"], 1, 0, 0), b.place(bricks["D"], 1, 0, 0)
+    assert b.place(bricks["E"], 0, 0, 0).z == 2, "E hangs over A1, a layer above B"
+    b.remove(bricks["B"])
+    assert b.place(bricks["F"], 0, 0, 0).z == 3, "pressed down at A1, F stops on E: it can't get in under it"
+
+
 # ---- runs ---------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("design", DESIGNS)
-@pytest.mark.parametrize("share", ["split", "any"])
+@pytest.mark.parametrize("share", ["split", "any", "sections"])
 def test_scripted_teams_finish_every_design(design, share):
     team = ["Ada", "Ben", "Cleo", "Dev"]
     w = BrickWorld(generate(None, 0, design=design, bricks=36), team)
@@ -214,9 +310,11 @@ def test_fuzzing_never_breaks_the_world():
     w = BrickWorld(generate(None, 0, design="village", bricks=36), team, open_spots=True, board_last=2)
     agents = [BrickRandomAgent(n, w, 3) for n in team]
     asyncio.run(SimRuntime(w, agents, limits=Limits(time_limit=900), recorder=Recorder(None)).run())
-    assert _held(w.build, w.model.bricks)
-    assert set(w.area) | set(w.build.poses) == set(w.model.bricks)
-    assert not set(w.area) & set(w.build.poses), "every brick is either loose or on the model, never both"
+    builds = [w.build, *w.plates.values()]
+    for b in builds:  # nothing in mid-air: every section (bricks joined by studs) stands on the baseplate or the plate
+        assert all(any(b.poses[x].z == 0 for x in s) for s in b.sections(w.model.bricks))
+    places = list(w.area) + [x for b in builds for x in b.poses]
+    assert sorted(places) == sorted(w.model.bricks), "every brick is loose, on the model or on one plate, and in one place only"
 
 
 def test_garbled_calls_are_refused_not_fatal():

@@ -8,7 +8,7 @@ import asyncio
 import random
 from collections import Counter
 
-from .bricks import _brick_cells, cell_name, footprint
+from .bricks import Build, _brick_cells, cell_name, footprint
 from .brickworld import BrickWorld
 from .runtime import Action, Decision, Observation
 
@@ -17,14 +17,31 @@ class BrickOracleAgent:
     """Knows the model. With share="split" the team divides the baseplate into bands, left to right in
     seating order, and each person builds the bricks whose corner is in their band, handing on bricks
     someone else needs; with share="any" everyone builds whatever can go on next, so people reach for the
-    same bricks and the same spots. Uses every mechanic: talking, the whiteboard, taking, putting, giving,
-    showing, pointing, placing, taking off whatever doesn't belong, and waiting."""
+    same bricks and the same spots; with share="sections" the team shares out the model's separate sections
+    (trees, houses, ...), biggest first, and each person builds theirs on their own plate and presses it on
+    whole (a section with something of another over it, or under it, goes straight onto the model). Uses
+    every mechanic: talking, the whiteboard, taking, putting, giving, showing, pointing, placing, plates,
+    attaching, taking off whatever doesn't belong, and waiting."""
 
     def __init__(self, name: str, world: BrickWorld, team: list[str], share: str = "split", seed: int = 0, delay: float = 0.0) -> None:
         self.name, self.world, self.team, self.share = name, world, team, share
         self.rng = random.Random(f"brick-oracle-{seed}-{name}")
         self.n = 0
         self.delay = delay
+        if share == "sections":
+            m = world.model
+            target = Build(m.studs)
+            for bid in m.order:
+                target.place(m.bricks[bid], m.poses[bid].x, m.poses[bid].y, m.poses[bid].turn)
+            self.sections = target.sections(m.bricks)
+            self.section_of = {b: i for i, s in enumerate(self.sections) for b in s}
+            over = Counter(c for s in self.sections for c in {c for b in s for c in footprint(m.bricks[b], m.poses[b].x, m.poses[b].y, m.poses[b].turn)})
+            self.straight = {i for i, s in enumerate(self.sections)  # share studs with another: no pressing on whole
+                             if any(over[c] > 1 for b in s for c in footprint(m.bricks[b], m.poses[b].x, m.poses[b].y, m.poses[b].turn))}
+            load, self.builder = Counter(), {}
+            for i in sorted(range(len(self.sections)), key=lambda i: (-len(self.sections[i]), i)):
+                self.builder[i] = min(team, key=lambda a: (load[a], team.index(a)))
+                load[self.builder[i]] += len(self.sections[i])
 
     def snapshot(self) -> tuple:
         return self.n, self.rng.getstate()
@@ -34,9 +51,55 @@ class BrickOracleAgent:
         self.rng.setstate(state)
 
     def owner(self, bid: str) -> str:
+        if self.share == "sections":
+            return self.builder[self.section_of[bid]]
         if self.share != "split":
             return self.name
         return self.team[self.world.model.poses[bid].x * len(self.team) // self.world.model.studs]
+
+    def _plate_work(self, todo: list[str], act, L, here: Counter, shared: Counter) -> bool:
+        """Build the first of my sections still to do on my plate, a few bricks at a time, and press it on
+        once it's all there. True if anything was done."""
+        w, m = self.world, self.world.model
+        plate = w.plates[self.name]
+        sections = [i for i in dict.fromkeys(self.section_of[b] for b in todo) if i not in self.straight]
+        if not sections:
+            return False
+        bids = self.sections[sections[0]]
+        on = Counter((m.bricks[b].kind, _brick_cells(m.bricks[b], p)) for b, p in plate.poses.items())
+        missing = []
+        for bid in [b for b in m.order if b in bids]:
+            key = (m.bricks[bid].kind, _brick_cells(m.bricks[bid], m.poses[bid]))
+            if on[key] > 0:
+                on[key] -= 1
+            else:
+                missing.append(bid)
+        if not missing and plate.poses:
+            low = min(bids, key=lambda b: (m.poses[b].z, m.poses[b].y, m.poses[b].x))
+            act("attach", section=cell_name(m.poses[low].x, m.poses[low].y), to="", turns=0)
+            return True
+        cells = {(x, y, m.poses[b].z) for b in bids for x, y in footprint(m.bricks[b], m.poses[b].x, m.poses[b].y, m.poses[b].turn)}
+        done, covered = 0, set()
+        for bid in missing:
+            b, p = m.bricks[bid], m.poses[bid]
+            spots = footprint(b, p.x, p.y, p.turn)
+            if covered & set(spots) or any((x, y, p.z) in plate.at for x, y in spots) or plate.landing(b, p.x, p.y, p.turn) != p.z:
+                continue
+            if any(((x, y, z) in cells) != ((x, y, z) in plate.at) for x, y in spots for z in range(p.z)):
+                continue
+            k = w.kind_of[bid]
+            if here[k] > 0:
+                here[k] -= 1
+            elif shared[k] > 0:
+                shared[k] -= 1
+            else:
+                continue
+            act("place", brick=L(k), at=cell_name(p.x, p.y), turn=p.turn, on="plate")
+            covered.update(spots)
+            done += 1
+            if done >= 4:
+                break
+        return done > 0
 
     def _open(self) -> list[str]:
         """The model's bricks not yet matched by a brick of their kind in their place, in build order."""
@@ -68,8 +131,11 @@ class BrickOracleAgent:
         if self.n == 1:
             act("look_at_table", where="everything")
             if self.name == self.team[0] and w.allowed("say") and len(self.team) > 1:
-                act("say", message="Let's split the baseplate into bands, left to right in seating order.", to=[])
-                if w.allowed("write_note"):
+                if self.share == "sections":
+                    act("say", message="Let's each build whole sections on our own plates and press them on.", to=[])
+                else:
+                    act("say", message="Let's split the baseplate into bands, left to right in seating order.", to=[])
+                if w.allowed("write_note") and self.share != "sections":
                     act("write_note", text="Bands of the baseplate, left to right: " + ", ".join(self.team))
             return Decision(acts, self.rng.randint(80, 200))
 
@@ -126,6 +192,9 @@ class BrickOracleAgent:
         shared = Counter()
         for a in w.shared_areas():
             shared += w.counts(a)
+        if self.share == "sections":  # mine go on my plate first, then on whole; only the rest straight on
+            self._plate_work(todo, act, L, here, shared)
+            batch = [b for b in batch if self.section_of[b] in self.straight]
         for bid in batch:
             k, p = w.kind_of[bid], m.poses[bid]
             if here[k] > 0:
@@ -135,7 +204,7 @@ class BrickOracleAgent:
             else:
                 continue
             act("place", brick=L(k), at=cell_name(p.x, p.y), turn=p.turn)
-        if not any(a.name == "place" for a in acts):
+        if not any(a.name in ("place", "attach") for a in acts):
             short = Counter({k: n - mine[k] for k, n in need.items() if n > mine[k] and shared[k]})
             if short:
                 take = Counter(dict(list(short.items())[:3]))
@@ -186,13 +255,16 @@ class BrickRandomAgent:
         studs = [cell_name(x, y) for x in range(w.model.studs) for y in range(w.model.studs)] + ["Z9", "A0", "", "c2 layer 2", "1A"]
         people = w.agents + ["Nobody", ""]
 
+        def surface(looking: bool = False):
+            return rng.choice(["model", "model", "plate", "plate", "plate", "", None, "mine", "nowhere"] + (people if looking else people[:1]))
+
         def bricks():
             return [rng.choice([{"brick": rng.choice(ids), "count": rng.randint(-1, 5)}, rng.choice(ids), f"{rng.choice(ids)} x3", {"count": 2}])
                     for _ in range(rng.randint(0, 4))]
 
         makers = {
             "look_at_table": lambda: {"where": rng.choice(["everything", "common", "mine", "roof", "Ben", "nowhere"])},
-            "look_at_model": lambda: {"view": rng.choice(["front", "right", "back", "left", "top", "above", "sideways", ""])},
+            "look_at_model": lambda: {"view": rng.choice(["front", "right", "back", "left", "top", "above", "sideways", ""]), "on": surface(True)},
             "look_at_box": dict,
             "read_whiteboard": dict,
             "take": lambda: {"bricks": bricks()},
@@ -200,8 +272,10 @@ class BrickRandomAgent:
             "give": lambda: {"bricks": bricks(), "to": rng.choice(people)},
             "point": lambda: {"at": rng.choice(studs + ids[:3] + ["nowhere"]), "to": rng.sample(people, rng.randint(0, 1))},
             "show": lambda: {"bricks": rng.sample(ids[:-1], rng.randint(0, 5)), "to": rng.sample(people, rng.randint(0, 1))},
-            "place": lambda: {"brick": rng.choice(ids), "at": rng.choice(studs), "turn": rng.choice([0, 1, 1, 2, -1])},
-            "remove": lambda: {"at": rng.choice(studs), "layer": rng.randint(-1, 4)},
+            "place": lambda: {"brick": rng.choice(ids), "at": rng.choice(studs), "turn": rng.choice([0, 1, 1, 2, -1]), "on": surface()},
+            "remove": lambda: {"at": rng.choice(studs), "layer": rng.randint(-1, 4), "on": surface()},
+            "attach": lambda: {"section": rng.choice(studs), "to": rng.choice(studs + [""]), "turns": rng.choice([0, 0, 1, 2, 3, 4, -1])},
+            "lift": lambda: {"at": rng.choice(studs), "layer": rng.randint(-1, 4)},
             "say": lambda: {"message": rng.choice(["hm", "who has the red ones?", "", "got it"]), "to": rng.sample(people, rng.randint(0, 2))},
             "write_note": lambda: {"text": rng.choice(["roof: Ben", "", "walls first"])},
             "edit_note": lambda: {"note": rng.randint(0, 4), "text": rng.choice(["", "done"])},

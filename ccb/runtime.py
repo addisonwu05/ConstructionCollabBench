@@ -43,7 +43,7 @@ class FatalDecisionError(Exception):
     the run stops and says why, instead of the agent silently stalling forever."""
 
 
-MOVES = {"move", "turn", "take", "put", "give", "try_fit", "detach", "place", "remove"}
+MOVES = {"move", "turn", "take", "put", "give", "try_fit", "detach", "place", "remove", "attach", "lift"}
 
 
 @dataclass
@@ -289,7 +289,8 @@ class _Core:
         if action.name == "give":
             to = str(args.get("to", "")).strip()
             return f"{w.doing.get('give', 'handing pieces to')} {'you' if to.lower() == viewer.lower() else to or 'someone'}"
-        return w.doing.get(action.name) or VISIBLE_DOING.get(action.name, "busy")
+        seen = w.looks_like(action.name, args, actor, viewer) if hasattr(w, "looks_like") else None
+        return seen or w.doing.get(action.name) or VISIBLE_DOING.get(action.name, "busy")
 
     # ---- think -------------------------------------------------------------------------------
 
@@ -373,12 +374,12 @@ class _Core:
         st.results[action.call_id] = result
 
         st.stats[f"{action.name}_{'ok' if ok else 'failed'}"] += 1
-        if ok and action.name == "place":
+        if ok and action.name in ("place", "attach"):  # (a brick put on a plate isn't in the puzzle yet)
             st.stats["pieces_placed"] += len(details["placed"])
             for kind in details["kinds"]:
                 st.stats[f"pieces_placed_{kind}"] += 1
-        if ok and action.name == "remove" and details.get("was_correct"):
-            st.stats["removed_correct_pieces"] += 1
+        if ok and action.name in ("remove", "lift") and details.get("was_correct"):
+            st.stats["removed_correct_pieces"] += int(details["was_correct"])  # (lift: how many)
         if ok and action.name == "try_fit" and details.get("locks"):
             st.stats["joins"] += 1
         if not ok and details.get("reason"):

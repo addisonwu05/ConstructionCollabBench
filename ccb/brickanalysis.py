@@ -9,16 +9,21 @@ Outcome
                         (cell_accuracy, iou); best_fit, the same with the build slid and turned as a whole;
                         complete. Bricks of one kind are interchangeable, so cells are the main measure
   scores_at             the same at fixed moments (30 s ... 1 h) up to the end, to compare runs at any cutoff
-  placements            bricks put on exactly where the box has one of their kind (right) or not (wrong_spot)
+  placements            bricks put on the model, one at a time or in a section pressed on whole, exactly where the
+                        box has one of their kind (right) or not (wrong_spot)
   layers_done           how many layers, from the bottom, are exactly as on the box
+Sections (built on someone's own plate, as the jigsaw's joined groups are built off the board)
+  sections_attached, bricks_attached   sections pressed onto the model whole, and the bricks in them
+  sections_lifted       sections taken off the model whole
+  built_on_plates       the share of bricks put on that went onto a plate rather than straight onto the model
 Coordination
   contention            actions that came up short because a teammate got to the last bricks of a kind after the
                         actor last looked (contention_bricks: how many kinds). Apart: known_before_acting (already
                         gone when it looked) and self_collisions (its own earlier action)
   interference          bricks put on right that someone other than whoever put them on took off
-                        (retracted_correct: people taking off their own)
+                        or lifted off in a section (retracted_correct: people taking off their own)
   overlapping_speech, addressed_questions, wordless_handovers   as for the jigsaw (analysis.conversation)
-  work_share            each person's share of the bricks put on
+  work_share            each person's share of the bricks put on (on the model or on a plate)
 Perception and timing
   observation_age_at_place, first_message_s, first_placement_s, time_to_complete_s, words_per_right_brick
 """
@@ -115,11 +120,12 @@ def analyze_bricks(records: list[dict], model: Model) -> dict:
                 races["known"] += 1
             else:
                 races["self"] += 1
-        if r.get("ok") and name == "remove" and d.get("was_correct"):
-            if placer.get(d.get("brick")) == who:
-                retracted += 1
-            else:
-                interference += 1
+        if r.get("ok") and name in ("remove", "lift"):
+            for b in d.get("correct_bricks") or ([d.get("brick")] if d.get("was_correct") else []):  # (older logs: was_correct alone)
+                if placer.get(b) == who:
+                    retracted += 1
+                else:
+                    interference += 1
         for b, s in (r.get("changes") or {}).items():
             old = state.get(b, {}).get("at", "")
             if (old == "common" or old.startswith("pile:")) and s.get("at") != old:
@@ -131,7 +137,9 @@ def analyze_bricks(records: list[dict], model: Model) -> dict:
             placer.pop(d.get("brick"), None)
 
     final = end["final"] if end else state
-    placements = Counter(k for a in actions if a["ok"] and a["name"] == "place" for k in a["details"].get("kinds", []))
+    placements = Counter(k for a in actions if a["ok"] and a["name"] in ("place", "attach") for k in a["details"].get("kinds", []))
+    attached = [a for a in actions if a["ok"] and a["name"] == "attach"]
+    on_plates = sum(1 for a in actions if a["ok"] and a["name"] == "place" and (a.get("details") or {}).get("on"))
     failed = Counter(a["details"].get("reason") for a in actions if not a["ok"] and a["details"].get("reason"))
     talk = conversation(acts, decided_on)
     placed_by = Counter(a["agent"] for a in actions if a["ok"] and a["name"] == "place")
@@ -144,6 +152,10 @@ def analyze_bricks(records: list[dict], model: Model) -> dict:
         "scores_at": brick_scores_at(records, model),
         "placements": dict(placements),
         "layers_done": final_scores["layers_done"],
+        "sections_attached": len(attached),
+        "bricks_attached": sum(len(a["details"].get("bricks", [])) for a in attached),
+        "sections_lifted": sum(1 for a in actions if a["ok"] and a["name"] == "lift"),
+        "built_on_plates": round(on_plates / total_placed, 3) if placed_by else 0.0,
         "contention": races["actions"],
         "contention_bricks": races["kinds"],
         "known_before_acting": races["known"],

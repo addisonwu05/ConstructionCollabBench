@@ -399,7 +399,7 @@ def brick_system_prompt(name: str, world, sees_box: bool = True, only: list[str]
     lines.append(
         "- You can use any brick that is in a shared pile or "
         + ("in your own spot" if others and not world.open_spots else "in a spot")
-        + ": put it on the model"
+        + ": put it on the model or on your plate"
         + (", point at it or hold it up for everyone to see." if others else ".")
     )
     box = (
@@ -422,6 +422,13 @@ def brick_system_prompt(name: str, world, sees_box: bool = True, only: list[str]
         "- Any brick snaps onto any studs, so nothing tells you whether a brick is where it should be"
         + (": check against the box." if sees_box else ".")
         + " Anyone can take a brick off the model, into their own spot, as long as nothing sits on it.",
+        "- You also have a plate of your own in front of you, the size of the baseplate and with its studs named the same "
+        "way, for building a section by itself: `place` and `remove` work on it the same way (on \"plate\"). Bricks joined "
+        "to each other by their studs make a section, and a section moves whole: `attach` presses a section from your plate "
+        "onto the model in one go (over the same studs, or shifted and turned), and it drops as one onto whatever is highest "
+        "under any part of it; `lift` takes a whole section off the model onto your plate. Bricks that only stand side by "
+        "side, with nothing joining them, are separate sections. "
+        + ("Anyone can look at anyone's plate (`look_at_model`), as at the model." if others else "You can look at your plate as at the model (`look_at_model`)."),
         "- The model is done when it matches the box exactly: every place the box has a brick filled with the right "
         "colour, and nothing anywhere else. Bricks of one kind are interchangeable, and any bricks that fill the same "
         "places with the same colours will do.",
@@ -451,6 +458,8 @@ BRICK_COST_WORDS = [
     ("show", "holding bricks up"),
     ("place", "putting a brick on"),
     ("remove", "taking one off"),
+    ("attach", "pressing a section on"),
+    ("lift", "lifting one off"),
     ("read_whiteboard", "reading the whiteboard"),
 ]
 BRICK_ID = {"type": "string", "description": "A brick id: the number under its picture in a pile."}
@@ -464,6 +473,8 @@ BRICKS = {
     },
     "description": "Which kinds of brick, and how many of each.",
 }
+ON = {"type": "string", "enum": ["model", "plate"], "description": "model: the model on the baseplate; plate: your own plate."}
+ON_LOOK = {"type": "string", "description": 'What to look at: "model", "plate" for your own plate, or someone\'s name for theirs.'}
 _SAME = {t["name"]: t for t in TOOLS}
 BRICK_TOOLS = [
     _tool(
@@ -474,9 +485,12 @@ BRICK_TOOLS = [
     ),
     _tool(
         "look_at_model",
-        "Look at the model being built ({cost}): a picture of it from one side or from above, with the baseplate's letters "
-        "and numbers, and a list of every brick on it, layer by layer.",
-        {"view": {"type": "string", "enum": ["front", "right", "back", "left", "top"], "description": "Which side to look from; top is from above."}},
+        "Look at the model being built, or at a plate, yours or anyone's ({cost}): a picture of it from one side or from "
+        "above, with the letters and numbers of its studs, a list of every brick on it, layer by layer, and its sections.",
+        {
+            "view": {"type": "string", "enum": ["front", "right", "back", "left", "top"], "description": "Which side to look from; top is from above."},
+            "on": ON_LOOK,
+        },
     ),
     _tool("look_at_box", "Look at the box again ({cost}): the finished model from the front, from the back and from above."),
     _SAME["read_whiteboard"],
@@ -510,14 +524,36 @@ BRICK_TOOLS = [
             "brick": BRICK_ID,
             "at": {"type": "string", "description": 'The stud under the brick\'s corner nearest A1, such as "C2".'},
             "turn": {"type": "integer", "enum": [0, 1], "description": "0: long side left to right (along the letters); 1: long side front to back (along the numbers)."},
+            "on": ON,
         },
     ),
     _tool(
         "remove",
-        "Take a brick off the model into your spot ({cost}). Only a brick with nothing on it comes off.",
+        "Take a brick off the model, or off your plate, into your spot ({cost}). Only a brick with nothing on it comes off.",
         {
             "at": {"type": "string", "description": 'Any stud the brick covers, such as "C2".'},
-            "layer": {"type": "integer", "description": "The brick's layer, 1 = on the baseplate; 0 for whichever brick is on top there."},
+            "layer": {"type": "integer", "description": "The brick's layer, 1 = on the baseplate (or plate); 0 for whichever brick is on top there."},
+            "on": ON,
+        },
+    ),
+    _tool(
+        "attach",
+        "Press a whole section from your plate onto the model ({cost}). It goes straight down as one and stops as soon as any "
+        "part of it meets a brick or the baseplate; every brick of it stays as it was in the section. Fails if it would hang "
+        "off the edge of the baseplate.",
+        {
+            "section": {"type": "string", "description": 'A stud of your plate that the section stands on, such as "C2": the section of the top brick there.'},
+            "to": {"type": "string", "description": 'The model\'s stud the section\'s part over that stud goes over, such as "F5"; the same stud, or "", to put it on where it stands on your plate.'},
+            "turns": {"type": "integer", "enum": [0, 1, 2, 3], "description": "Quarter turns clockwise, seen from above, about that stud, before it goes on; 0 for none."},
+        },
+    ),
+    _tool(
+        "lift",
+        "Take a whole section off the model onto your plate, where it stood ({cost}): the brick at a stud and every brick "
+        "joined to it, above or below, and so on. The studs it stands on have to be clear on your plate.",
+        {
+            "at": {"type": "string", "description": 'Any stud a brick of the section covers, such as "C2".'},
+            "layer": {"type": "integer", "description": "That brick's layer, 1 = on the baseplate; 0 for whichever brick is on top there."},
         },
     ),
     _SAME["say"],

@@ -76,7 +76,7 @@ class Recorder:
             mark = "✓" if r["ok"] else "✗"
             args = " ".join(f"{k}={v}" for k, v in a.items())
             line = f"{t:7.1f}s  {who:>6}  {mark} {r['name']} {args}"
-            if not r["ok"] or r["name"] in ("place", "remove"):
+            if not r["ok"] or r["name"] in ("place", "remove", "attach", "lift"):
                 line += f"  → {r['result']}  [{r['correct']}/{r['pieces_in']} correct/in]"
             return line
         if kind == "decision":

@@ -42,9 +42,17 @@ def _line(r: dict) -> str | None:
     if name in ("write_note", "edit_note") and ok:
         return f"📝 #{d.get('note')}: {d.get('text') or '(erased)'}"
     mark = "" if ok else "✗ "
+    if name == "place" and ok and d.get("on"):
+        return f"🧱 put brick {d['kind']} on {d['on']}'s plate at {d['at']} (turn {d['turn']}), layer {d['layer']}"
     if name == "place" and ok:
         right = "✓" if d.get("correct") else "·"
         return f"{right} put brick {d['kind']} on at {d['at']} (turn {d['turn']}), layer {d['layer']}"
+    if name == "attach" and ok:
+        turned = f", turned {d['turns']}×90°" if d.get("turns") else ""
+        return (f"⬇ pressed a section of {len(d['bricks'])} bricks onto the model, {d['section']} over {d['to']}{turned}, "
+                f"layers {d['low']}–{d['high']} ({d['correct']} exactly right)")
+    if name == "lift" and ok:
+        return f"⬆ lifted a section of {len(d['bricks'])} bricks off the model at {d['at']}"
     return f"{mark}{name} " + " ".join(f"{k}={json.dumps(v) if not isinstance(v, str) else v}" for k, v in a.items()) + (
         "" if ok else f" — {r['result'][:140]}")
 
@@ -56,7 +64,8 @@ def build_brick_replay(run_dir: Path | str, out: Path | None = None) -> Path:
     start = next(r for r in records if r["kind"] == "start")
     end = next((r for r in records if r["kind"] == "end"), None)
     acts = [r for r in records if r["kind"] == "action"]
-    changing = [i for i, r in enumerate(acts) if r["ok"] and r["name"] in ("place", "remove")]  # the build changed
+    changing = [i for i, r in enumerate(acts) if r["ok"] and (r["name"] in ("attach", "lift") or  # the build changed
+                                                              r["name"] in ("place", "remove") and not (r.get("details") or {}).get("on"))]
     step = max(1, -(-len(changing) // (MAX_FRAMES - 1)))
     keep = set(changing[step - 1::step]) | ({changing[-1]} if changing else set())
 

@@ -138,14 +138,30 @@ whatever goes under an overhang (the bar under a tree's crown, the arches under 
 first. `remove(at, layer)` takes a brick off into your spot, only when nothing sits on it, so nothing is
 ever left floating. Any brick snaps onto any studs: nothing says whether it went where the box has one.
 
+**Building a section on the side.** As jigsaw teams join pieces off the board and put a whole section in,
+everyone has **a plate of their own** in their spot, the size of the baseplate and named the same way.
+`place` and `remove` work on it exactly as on the model (`on: "plate"`). Bricks joined by their studs make a
+**section** (two bricks only standing side by side, with nothing over both, are two). `attach` presses a
+whole section from your plate onto the model in one go: over the same studs by default, or shifted (your
+plate's stud `section` goes over the model's stud `to`) and turned by quarter turns. It goes straight down as
+one and stops as soon as any part of it meets a brick or the baseplate, exactly as a single brick does, so a
+roof built on the side can be pressed onto walls. `lift` takes a whole section off the model onto your
+plate, where it stood. So "you build that tree, I'll build this one" works, and so does moving a house
+that went on in the wrong place. **Nothing is secret:** anyone can look at anyone's plate with
+`look_at_model` (`on: "Ben"`), and looking over someone's spot says what's on their plate. Pressed on whole,
+a section can hang a brick under one that holds it from above; taking that brick off takes what hangs from
+it too, so nothing is ever left in mid-air.
+
 | tool | what it does | time |
 |---|---|---|
 | `look_at_table(where)` | the piles, sorted by kind, with counts | 1 s + 0.1 s per kind in view |
-| `look_at_model(view)` | the build from the front, right, back, left or above, and every brick on it by layer | 1.5 s |
+| `look_at_model(view, on)` | the build, or anyone's plate (`on`: `"model"`, `"plate"` for yours, or a name), from the front, right, back, left or above, every brick on it by layer, and its sections | 1.5 s |
 | `look_at_box` | the box again | 1 s |
 | `take(bricks)` / `put(bricks, pile)` / `give(bricks, to)` | move so many of each kind | 1 s (give 1.5 s) + 0.3 s per brick |
-| `place(brick, at, turn)` | press a brick on (from your spot, else a shared pile) | 2 s |
-| `remove(at, layer)` | take one off (layer 0: the top one there) | 1.5 s |
+| `place(brick, at, turn, on)` | press a brick on the model or your plate (from your spot, else a shared pile) | 2 s |
+| `remove(at, layer, on)` | take one off the model or your plate (layer 0: the top one there) | 1.5 s |
+| `attach(section, to, turns)` | press a whole section from your plate onto the model, shifted and turned if need be | 2 s |
+| `lift(at, layer)` | take the whole section a brick is part of off the model onto your plate | 1.5 s |
 | `point(at)`, `show(bricks)` | a stud ("C2", "C2 layer 3") or a kind; hold up to 4 kinds | 0.5 s, 1.5 s |
 | `say`, `write_note`, `edit_note`, `read_whiteboard`, `wait` | as for the jigsaw | as for the jigsaw |
 
@@ -168,7 +184,7 @@ something. Each design has its own number of parts, fixed at every size:
 | `tower` | 4 legs | a lattice tower, Eiffel-style in bronze with dark decks or in dark iron with gold decks, or Tokyo-style in red with white bands: steep legs leaning in, arches, a platform with a railing, a tapering middle, a second platform, a top section, a white antenna with a red light | 14 · 11 | 25 · 17 | 35 · 16 |
 | `castle` | 4 towers | grey or sandstone walls with battlements, towers topped with pointed roofs (tile, slate or green copper), battlements, or a mix; a gateway with a wooden drawbridge, arrow slits, a flag | 7 · 9 | 11 · 16 | 15 · 18 |
 | `forest` | 6 trees | leafy trees with rounded crowns (green, autumn yellow or red, now and then an apple tree) and tiered pines, on brown trunks of different heights, each somewhere in its own plot (at 36 bricks, a forest that needs more than 36 goes without apples and with shorter trunks) | 5 · 6 | 9 · 13 | 12 · 19 |
-| `village` | 9 houses | each in its own plot with green round it, no two alike: cottages, narrow town houses, hipped and flat roofs, a lean-to, usually a chapel with a steeple; white, yellow, brick or timber walls under tile, slate, blue or terracotta roofs, no two coloured the same; windows and chimneys on the bigger ones; some face the side | 4 · 14 | 6 · 30 | 11 · 37 |
+| `village` | 9 houses | round an open village green, all facing it (four along the back, three along the front, one up each side), the middle left clear so every house can be seen from some side; no two alike: cottages, narrow town houses, hipped and flat roofs, a lean-to, usually a chapel with a steeple; white, yellow, brick or timber walls under tile, slate, blue or terracotta roofs, no two coloured the same; windows and chimneys on the bigger ones | 4 · 14 | 8 · 32 | 11 · 38 |
 
 (Medians over four seeds: layers · kinds of brick. The main style of each design goes round with the seed, so seeds 0, 1, 2… show them all evenly; colours and details are random. Nearly every brick waits on the one under it, so the
 longest chain of bricks that must go on one after another is the number of layers.)
@@ -183,6 +199,7 @@ bricks in the box (exactly the model's, no spares) and that the top has to stand
 ```bash
 python run.py --design village --bricks 144 --agents 3             # three Claude agents
 python run.py --design castle --bricks 324 --scripted oracle         # no API calls
+python run.py --design forest --bricks 144 --scripted oracle-sections  # each builds whole trees on their plate and presses them on
 python sweep.py --vary agents=1,2,4,8 --vary design=pyramid,tower,castle,forest,village --vary bricks=36,144,324 --scripted
 python -m ccb.brickplay --design forest --bricks 36                  # build it yourself in the browser, alone or together
 python -m ccb.brickgallery --seeds 0,1,2,3 --bricks 144             # a sheet of the designs, no API calls
@@ -193,8 +210,9 @@ build from the front and from above at up to 48 moments, the table log and the b
 with `analysis` (`ccb/brickanalysis.py`): `scores` (bricks exactly right, cells right and wrong,
 `cell_accuracy`, `iou`, `best_fit` for the build slid or turned as a whole, `layers_done`), `scores_at`
 the same checkpoints as the jigsaw, placements right or not, contention for the last bricks of a kind,
-interference, and the jigsaw's talk measures. Not there yet for bricks: `--live`, and building a section
-off the baseplate to press on whole (the jigsaw's joined groups).
+interference, sections pressed on and lifted off (`sections_attached`, `bricks_attached`, `sections_lifted`,
+`built_on_plates`: the share of bricks put on a plate first), and the jigsaw's talk measures. Not there yet
+for bricks: `--live`, and the plates in the build-it-yourself page (`ccb.brickplay`).
 
 ## Communication
 
@@ -454,7 +472,7 @@ ccb/world.py       the table: piles, spots, groups, labels, puzzle, whiteboard, 
 ccb/bricks.py      brick models: the designs, cutting them into bricks, the building rules, scoring
 ccb/brickworld.py  the brick table: piles by kind, place / remove on the baseplate
 ccb/brickdraw.py   pictures of bricks: box, build from any side, piles sorted by kind
-ccb/brickagents.py scripted builders for the brick table (oracle, fuzzer)
+ccb/brickagents.py scripted builders for the brick table (oracle: in bands, anywhere, or whole sections on plates; fuzzer)
 ccb/brickanalysis.py, ccb/brickreplay.py   a brick run's measures and its replay page
 ccb/brickplay.py   build a brick model in the browser (page: brickplay_template.html)
 ccb/brickgallery.py  a picture sheet of the designs (docs/brick_designs.png)

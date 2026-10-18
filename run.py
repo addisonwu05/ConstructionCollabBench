@@ -140,7 +140,9 @@ def parse_args() -> argparse.Namespace:
     g.add_argument("--no-fallback", action="store_true", help="don't opt into server-side refusal fallback")
     g.add_argument("--key", type=int, default=None, help="use each provider's N-th key in .env (lets parallel runs use separate keys)")
     g.add_argument("--keep-tool-results", type=int, default=0, help="if > 0, let the API clear all but this many recent tool results once context passes 60k tokens")
-    g.add_argument("--scripted", choices=["oracle", "oracle-any", "random", "idle"], help="use scripted agents instead of Claude (no API calls); idle ones never move")
+    g.add_argument("--scripted", choices=["oracle", "oracle-any", "oracle-sections", "random", "idle"],
+                   help="use scripted agents instead of Claude (no API calls); idle ones never move; oracle-sections (bricks): "
+                        "each builds whole sections on their own plate and presses them on")
     g.add_argument("--human", default="", help="seats you play yourself in the browser, e.g. Ada (comma-separated)")
     g.add_argument("--scripted-delay", type=float, default=0.0, help="real seconds per scripted decision, as if waiting on an API (to watch --live)")
     g = ap.add_argument_group("time and limits")
@@ -249,6 +251,8 @@ async def main(args: argparse.Namespace) -> object | None:
     specs = team_specs(args)
     names = [s.name for s in specs]
     bricks = args.design is not None
+    if args.scripted == "oracle-sections" and not bricks:
+        raise SystemExit("--scripted oracle-sections is for brick runs (--design); the jigsaw's oracle joins pieces off the board already")
     if bricks:
         if args.live:
             raise SystemExit("--live isn't there for brick runs yet: the replay is written when the run ends")
@@ -314,7 +318,7 @@ async def main(args: argparse.Namespace) -> object | None:
             agents.append(IdleAgent(s.name))
             models.append("scripted:idle")
         elif args.scripted:
-            share = "any" if args.scripted == "oracle-any" else "split"
+            share = {"oracle-any": "any", "oracle-sections": "sections"}.get(args.scripted, "split")
             fuzzer, oracle = (BrickRandomAgent, BrickOracleAgent) if bricks else (RandomAgent, OracleAgent)
             agents.append(
                 fuzzer(s.name, world, args.seed, args.scripted_delay)

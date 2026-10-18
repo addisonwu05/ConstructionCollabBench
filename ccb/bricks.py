@@ -7,8 +7,8 @@ benchmark (DESIGNS), each with the same number of parts at every size (PARTS):
   tower    an Eiffel-style tower on four legs: arches, two platforms, a tapering middle and an antenna
   castle   four corner towers with roofs or battlements, curtain walls, a gateway and a drawbridge
   forest   six trees, leafy (green, autumn, apple) or pine, each somewhere in its own plot
-  village  nine houses, each in its own plot with room round it: cottages, town houses, hipped and
-           flat roofs, a lean-to, a chapel with a steeple; no two coloured alike
+  village  nine houses round an open green, all facing it: cottages, town houses, hipped and flat
+           roofs, a lean-to, a chapel with a steeple; no two coloured alike
 
 A lighthouse and a temple are extras. The seed picks the design's style, colours and which side it faces.
 
@@ -246,8 +246,97 @@ class Build:
         p = self.poses.pop(b.id)
         for x, y in footprint(b, p.x, p.y, p.turn):
             del self.at[(x, y, p.z)]
-            self.top[x][y] = next((z + 1 for z in range(p.z - 1, -1, -1) if (x, y, z) in self.at), 0)
+        self._retop(footprint(b, p.x, p.y, p.turn))
         return p
+
+    def _retop(self, studs) -> None:
+        """Where a brick pressed on these studs now stops: on the highest brick over each, even one that hangs
+        out over a gap left under it (nothing can be pushed in under a brick)."""
+        high = 1 + max((z for _, _, z in self.at), default=-1)
+        for x, y in set(studs):
+            self.top[x][y] = next((z + 1 for z in range(high - 1, -1, -1) if (x, y, z) in self.at), 0)
+
+    def section(self, bid: str, bricks: dict[str, Brick]) -> list[str]:
+        """The section a brick is part of: it and every brick joined to it by studs, above or below it and
+        so on, however far. The baseplate doesn't join bricks, so a section comes off it whole."""
+        seen, todo = {bid}, [bid]
+        while todo:
+            p = self.poses[todo[-1]]
+            for x, y in footprint(bricks[todo.pop()], p.x, p.y, p.turn):
+                for z in (p.z - 1, p.z + 1):
+                    other = self.at.get((x, y, z))
+                    if other is not None and other not in seen:
+                        seen.add(other)
+                        todo.append(other)
+        return sorted(seen)
+
+    def left_hanging(self, b: Brick, bricks: dict[str, Brick]) -> list[str]:
+        """Bricks that would be left in mid-air if this one came off: those joined to the baseplate only
+        through it. (A section pressed on whole can hang a brick under one that holds it from above.)"""
+        p = self.poses[b.id]
+        under = sorted({self.at[(x, y, p.z - 1)] for x, y in footprint(b, p.x, p.y, p.turn) if (x, y, p.z - 1) in self.at})
+        if all(self.poses[u].z == 0 for u in under):
+            return []
+        hanging: set[str] = set()
+        for start in under:
+            if start in hanging:
+                continue
+            seen, todo, grounded = {start}, [start], False
+            while todo and not grounded:
+                q = self.poses[todo[-1]]
+                grounded = q.z == 0
+                for x, y in footprint(bricks[todo.pop()], q.x, q.y, q.turn):
+                    for z in (q.z - 1, q.z + 1):  # (down first: the baseplate is usually that way)
+                        other = self.at.get((x, y, z))
+                        if other is not None and other != b.id and other not in seen:
+                            seen.add(other)
+                            todo.append(other)
+            if not grounded:
+                hanging |= seen
+        return sorted(hanging)
+
+    def sections(self, bricks: dict[str, Brick]) -> list[list[str]]:
+        """Every section, the lowest and nearest A1 first."""
+        out, done = [], set()
+        for bid in sorted(self.poses, key=lambda b: (self.poses[b].z, self.poses[b].y, self.poses[b].x, b)):
+            if bid not in done:
+                out.append(self.section(bid, bricks))
+                done.update(out[-1])
+        return out
+
+    def lift(self, bids: list[str], bricks: dict[str, Brick]) -> dict[str, Pose]:
+        """Take a whole section off, as it stands (where each brick of it was)."""
+        poses = {b: self.poses.pop(b) for b in bids}
+        studs = []
+        for b, p in poses.items():
+            for x, y in footprint(bricks[b], p.x, p.y, p.turn):
+                del self.at[(x, y, p.z)]
+                studs.append((x, y))
+        self._retop(studs)
+        return poses
+
+    def landing_of(self, laid: list[tuple[Brick, int, int, int, int]]) -> int:
+        """How far up a section stops when pressed on whole: [(brick, x, y, height in the section, turn)].
+        It goes straight down as one and stops as soon as any part of it meets a brick or the baseplate."""
+        low: dict[tuple[int, int], int] = {}
+        for b, x, y, h, turn in laid:
+            for cx, cy in footprint(b, x, y, turn):
+                if not (0 <= cx < self.studs and 0 <= cy < self.studs):
+                    raise BuildError("It would hang off the edge of the baseplate.")
+                low[(cx, cy)] = min(low.get((cx, cy), h), h)
+        return max(self.top[cx][cy] - h for (cx, cy), h in low.items())
+
+    def press(self, laid: list[tuple[Brick, int, int, int, int]]) -> dict[str, Pose]:
+        """Press a section on whole (see landing_of), every brick of it as it was in the section."""
+        z0 = self.landing_of(laid)
+        poses = {}
+        for b, x, y, h, turn in laid:
+            pose = Pose(x, y, z0 + h, 0 if b.w == b.l else turn % 2)
+            for cx, cy in footprint(b, x, y, turn):
+                self.at[(cx, cy, pose.z)] = b.id
+                self.top[cx][cy] = max(self.top[cx][cy], pose.z + 1)
+            self.poses[b.id] = poses[b.id] = pose
+        return poses
 
     def cells(self, bricks: dict[str, Brick]) -> dict[Cell, str]:
         return {cell: bricks[b].color for cell, b in self.at.items()}
@@ -823,67 +912,89 @@ HOUSE_COLOURS = ((WHITE, RED), (WHITE, BLACK), (WHITE, BLUE), (WHITE, ORANGE), (
 
 
 def _village(p: _Plan, u: float) -> None:
-    """Nine houses, one to a plot in a three by three grid, each somewhere in its plot with a gap of
-    green round it, no two alike: cottages, narrow town houses with their gables to the street, hipped
-    roofs, flat roofs, a cottage with a lean-to, a chapel with a steeple; walls of white, yellow, brick or
-    timber under roofs of tile, slate, blue or terracotta, no two the same; the bigger ones with windows
-    and a chimney. Some face the side."""
+    """Nine houses round a village green, every one facing it across the open middle: four along the back,
+    three along the front, one up each side, each somewhere in its own plot with green between it and
+    the next. No two alike: cottages, narrow town houses with their gables to the green, hipped roofs,
+    flat roofs, a cottage with a lean-to, a chapel with a steeple (on one of the long plots, as is the
+    lean-to); walls of white, yellow, brick or timber under roofs of tile, slate, blue or terracotta, no
+    two the same; the bigger ones with windows and a chimney. The middle stays open, so from any side
+    every house can be seen."""
     n, rng = p.n, p.rng
     kinds = rng.sample(HOUSES, 9)
     colours = rng.sample(HOUSE_COLOURS, 9)
     doors = [rng.choice((ORANGE, ORANGE, BLUE, BLACK)) for _ in range(9)]
     sizes = [(rng.random(), rng.random(), rng.random()) for _ in range(9)]  # where in its ranges each house is
     spots = [(rng.random(), rng.random()) for _ in range(9)]  # where in its plot
-    sideways = [rng.random() < 0.4 for _ in range(9)]
     extras = [(rng.random() < 0.6, rng.randrange(2)) for _ in range(9)]  # a chimney (on the left or right); the lean-to's side
-    lot = int(n / 3)
-    gap = _u(1.4, n / 12)  # studs of green between neighbours, at least: 1, 2 or 3, however big the houses
-    room = lot - gap
+    long_order, short_order = rng.sample(range(3), 3), rng.sample(range(6), 6)  # which house gets which plot
+    # The plots, from the baseplate: a ring d studs deep round the green, g studs of green between plots.
+    s = n / 12
+    g, d = _u(1.4, s), _u(2.75, s)
+    across = n - 3 * g
+    widths = [across // 4] * 4  # the back row's four, the leftover studs to the middle two first
+    for i in (1, 2, 0, 3)[:across % 4]:
+        widths[i] += 1
+    xs = [sum(widths[:i]) + i * g for i in range(4)]
+    # (x, y, studs along the front, studs deep, which way it faces): the front faces the green
+    back = [(xs[i], n - d, widths[i], d, "front") for i in range(4)]
+    middle = n - widths[0] - widths[3] - 2 * g
+    front = [(0, 0, widths[0], d, "back"), (widths[0] + g, 0, middle, d, "back"), (n - widths[3], 0, widths[3], d, "back")]
+    side = n - 2 * d - 2 * g
+    sides = [(0, d + g, side, d, "right"), (n - d, d + g, side, d, "left")]
+    long_plots = [[front[1], sides[0], sides[1]][i] for i in long_order]
+    short_plots = [(back + [front[0], front[2]])[i] for i in short_order]
+    big = [k for k in range(9) if kinds[k] in ("chapel", "lean-to")]  # these want a long plot
+    plots = dict(zip(big, long_plots))
+    plots |= dict(zip([k for k in range(9) if k not in big], long_plots[len(big):] + short_plots))
     for k in range(9):
         kind, (w, roof), door = kinds[k], colours[k], doors[k]
+        px, py, along, deep, facing = plots[k]
         (a0, a1), (b0, b1), (h0, h1) = HOUSE_SIZES[kind]
         fa, fb, fh = sizes[k]
-        a, b = (min(room, max(2, _u(lo + f * (hi - lo), u))) for lo, hi, f in ((a0, a1, fa), (b0, b1, fb)))
+        a, b = (min(room, max(2, _u(lo + f * (hi - lo), u))) for lo, hi, f, room in ((a0, a1, fa, along), (b0, b1, fb, deep)))
         hw = _u(h0 + fh * (h1 - h0), u)
-        px, py = (k % 3) * lot + gap // 2, (k // 3) * lot + gap // 2  # the plot's room, the gap split round it
-        x0 = px + int(spots[k][0] * (room - a + 1))
-        y0 = py + int(spots[k][1] * (room - b + 1))
+        x0 = int(spots[k][0] * (along - a + 1))  # in the plot, seen from the green: x along the front, y going back
+        y0 = int(spots[k][1] * (deep - b + 1))
         chimney = (WHITE if w != WHITE else RED) if extras[k][0] and max(a, b) >= 4 and hw >= 2 else None
-        if kind in ("cottage", "hipped", "flat roof") and sideways[k]:  # built facing the front, then turned to face the side
-            q = _Plan(n, rng)
-            _house(q, 0, 0, b, a, w, roof, door, eaves=False, hw=hw, chimney=chimney, chimney_side=extras[k][1],
-                   ridge={"cottage": "across", "hipped": "hip", "flat roof": "flat"}[kind])
-            for (x, y, zz), slot in q.cells.items():
-                p.put(x0 + a - 1 - y, y0 + x, zz, slot)
-        elif kind == "lean-to":
-            s = _u(1, u)  # the shed, a layer lower, roofed flat
-            main, left = a - s, extras[k][1] == 0
-            hx, sx = (x0 + s, x0) if left else (x0, x0 + main)
-            _house(p, hx, y0, main, b, w, roof, door, eaves=False, hw=hw, chimney=chimney, chimney_side=1 - extras[k][1])
+        q = _Plan(n, rng)  # the house in its plot, facing the front, turned to face the green below
+        if kind == "lean-to":
+            s_ = _u(1, u)  # the shed, a layer lower, roofed flat
+            main, left = a - s_, extras[k][1] == 0
+            hx, sx = (x0 + s_, x0) if left else (x0, x0 + main)
+            _house(q, hx, y0, main, b, w, roof, door, eaves=False, hw=hw, chimney=chimney, chimney_side=1 - extras[k][1])
             hs = max(1, hw - _u(0.75, u))
-            p.box(sx, y0, 0, s, b, hs, w)
-            p.box(sx, y0, hs, s, b, 1, roof)
+            q.box(sx, y0, 0, s_, b, hs, w)
+            q.box(sx, y0, hs, s_, b, 1, roof)
             if hs >= 2:
-                p.box(sx, y0, 0, s, 1, min(2, hs), BLACK if w != BLACK else WHITE)  # its doors
+                q.box(sx, y0, 0, s_, 1, min(2, hs), BLACK if w != BLACK else WHITE)  # its doors
         elif kind == "chapel":
             w = w if w in (WHITE, YELLOW) else WHITE
-            _house(p, x0, y0, a, b, w, roof, door, eaves=False, hw=hw, ridge="deep")
+            _house(q, x0, y0, a, b, w, roof, door, eaves=False, hw=hw, ridge="deep")
             ts = 1 if a == 3 else 2 + a % 2 if a >= 4 else a  # a steeple over the door, centred on the gable
             sx = x0 + (a - ts) // 2
             st = hw + (a + 1) // 2 + _u(1, u)  # up past the ridge
-            p.box(sx, y0, 0, ts, ts, st, w)
+            q.box(sx, y0, 0, ts, ts, st, w)
             if ts >= 2:
-                p.put(sx + ts // 2, y0, st - 1, BLACK)  # the belfry
+                q.put(sx + ts // 2, y0, st - 1, BLACK)  # the belfry
             size, z = ts, st
             while size >= 1:  # the spire
-                p.box(sx + (ts - size) // 2, y0 + (ts - size) // 2, z, size, size, 1, roof)
+                q.box(sx + (ts - size) // 2, y0 + (ts - size) // 2, z, size, size, 1, roof)
                 size -= 2
                 z += 1
             if hw >= 2:
-                p.box(sx + (ts - 1) // 2, y0, 0, 1, 1, min(2, hw), door)
+                q.box(sx + (ts - 1) // 2, y0, 0, 1, 1, min(2, hw), door)
         else:
             ridge = {"cottage": "across", "town house": "deep", "hipped": "hip", "flat roof": "flat"}[kind]
-            _house(p, x0, y0, a, b, w, roof, door, eaves=False, hw=hw, chimney=chimney, chimney_side=extras[k][1], ridge=ridge)
+            _house(q, x0, y0, a, b, w, roof, door, eaves=False, hw=hw, chimney=chimney, chimney_side=extras[k][1], ridge=ridge)
+        for (x, y, z), slot in q.cells.items():
+            if facing == "front":  # the back row: the green is in front of it
+                p.put(px + x, py + y, z, slot)
+            elif facing == "back":
+                p.put(px + along - 1 - x, py + deep - 1 - y, z, slot)
+            elif facing == "right":  # up the left side
+                p.put(px + deep - 1 - y, py + x, z, slot)
+            else:
+                p.put(px + y, py + along - 1 - x, z, slot)
 
 
 SCENES = {  # what a model can be, and the smallest baseplate it fits on
