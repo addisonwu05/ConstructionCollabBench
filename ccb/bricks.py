@@ -7,8 +7,8 @@ benchmark (DESIGNS), each with the same number of parts at every size (PARTS):
   tower    an Eiffel-style tower on four legs: arches, two platforms, a tapering middle and an antenna
   castle   four corner towers with roofs or battlements, curtain walls, a gateway and a drawbridge
   forest   six trees, leafy (green, autumn, apple) or pine, each somewhere in its own plot
-  village  nine houses round an open green, all facing it: cottages, town houses, hipped and flat
-           roofs, a lean-to, a chapel with a steeple; no two coloured alike
+  village  nine houses on a street, with a lane off it and a chapel at its head: cottages, town houses,
+           hipped and flat roofs, a lean-to; no two coloured alike
 
 A lighthouse and a temple are extras. The seed picks the design's style, colours and which side it faces.
 
@@ -912,13 +912,15 @@ HOUSE_COLOURS = ((WHITE, RED), (WHITE, BLACK), (WHITE, BLUE), (WHITE, ORANGE), (
 
 
 def _village(p: _Plan, u: float) -> None:
-    """Nine houses round a village green, every one facing it across the open middle: four along the back,
-    three along the front, one up each side, each somewhere in its own plot with green between it and
-    the next. No two alike: cottages, narrow town houses with their gables to the green, hipped roofs,
-    flat roofs, a cottage with a lean-to, a chapel with a steeple (on one of the long plots, as is the
-    lean-to); walls of white, yellow, brick or timber under roofs of tile, slate, blue or terracotta, no
-    two the same; the bigger ones with windows and a chimney. The middle stays open, so from any side
-    every house can be seen."""
+    """Nine houses along a street that runs across the village, with a lane off it out to the front edge:
+    the chapel at the head of the lane, looking down it, with a house either side of it along the street;
+    two houses either side of where the lane meets the street, facing across it; and a house each side
+    further down the lane, facing each other across it. Each stands at the front of its own plot, on the
+    street or lane or a stud or two back, with its garden behind it and beside it. No two alike: cottages, narrow town houses with their gables to the street, hipped roofs,
+    flat roofs, a cottage with a lean-to (on one of the longer plots), a chapel with a steeple; walls of
+    white, yellow, brick or timber under roofs of tile, slate, blue or terracotta, no two the same; the
+    bigger ones with windows and a chimney. The street and the lane stay open, so every house fronts on
+    open ground and can be seen down one or the other."""
     n, rng = p.n, p.rng
     kinds = rng.sample(HOUSES, 9)
     colours = rng.sample(HOUSE_COLOURS, 9)
@@ -926,26 +928,35 @@ def _village(p: _Plan, u: float) -> None:
     sizes = [(rng.random(), rng.random(), rng.random()) for _ in range(9)]  # where in its ranges each house is
     spots = [(rng.random(), rng.random()) for _ in range(9)]  # where in its plot
     extras = [(rng.random() < 0.6, rng.randrange(2)) for _ in range(9)]  # a chimney (on the left or right); the lean-to's side
-    long_order, short_order = rng.sample(range(3), 3), rng.sample(range(6), 6)  # which house gets which plot
-    # The plots, from the baseplate: a ring d studs deep round the green, g studs of green between plots.
+    order = rng.sample(range(8), 8)  # which house gets which plot, but for the one at the head of the lane
+    # The plots, from the baseplate: g studs of garden between plots, each d deep from the street or lane
+    # it fronts, which are r wide (an even width, so the lane is in the middle).
     s = n / 12
-    g, d = _u(1.4, s), _u(2.75, s)
-    across = n - 3 * g
-    widths = [across // 4] * 4  # the back row's four, the leftover studs to the middle two first
-    for i in (1, 2, 0, 3)[:across % 4]:
-        widths[i] += 1
-    xs = [sum(widths[:i]) + i * g for i in range(4)]
-    # (x, y, studs along the front, studs deep, which way it faces): the front faces the green
-    back = [(xs[i], n - d, widths[i], d, "front") for i in range(4)]
-    middle = n - widths[0] - widths[3] - 2 * g
-    front = [(0, 0, widths[0], d, "back"), (widths[0] + g, 0, middle, d, "back"), (n - widths[3], 0, widths[3], d, "back")]
-    side = n - 2 * d - 2 * g
-    sides = [(0, d + g, side, d, "right"), (n - d, d + g, side, d, "left")]
-    long_plots = [[front[1], sides[0], sides[1]][i] for i in long_order]
-    short_plots = [(back + [front[0], front[2]])[i] for i in short_order]
-    big = [k for k in range(9) if kinds[k] in ("chapel", "lean-to")]  # these want a long plot
-    plots = dict(zip(big, long_plots))
-    plots |= dict(zip([k for k in range(9) if k not in big], long_plots[len(big):] + short_plots))
+    g, d, r = _u(1, s), _u(2.75, s), 2 * _u(0.8, s)
+    lane = (n - r) // 2  # the lane's left side; it runs from the front edge to the street
+    yb = n - d  # the back row, behind the street
+    ys = yb - r  # the street
+    e = _u(1, s)
+    cx, cw = lane - e, r + 2 * e  # the plot at the head of the lane, a stud or two wider than it either side
+    lb, rb = lane, n - lane - r  # the blocks either side of the lane, in front of the street
+    wl, wr = (lb - g) // 2, (rb - g) // 2  # their plots on the street: the outer ones, the inner ones the rest
+    down = ys - d - g  # how far up the lane its plots go from the front edge
+    # (x, y, studs along the front, studs deep, which way it faces): the first four the longer ones, three
+    # studs along at the smallest size to the street's two
+    head = (cx, yb, cw, d, "front")
+    others = [(0, yb, cx - g, d, "front"), (cx + cw + g, yb, n - cx - cw - g, d, "front"),
+              (lane - d, 0, down, d, "right"), (lane + r, 0, down, d, "left"),
+              (0, ys - d, wl, d, "back"), (wl + g, ys - d, lb - g - wl, d, "back"),
+              (lane + r, ys - d, rb - g - wr, d, "back"), (n - wr, ys - d, wr, d, "back")]
+    first = next((k for k in range(9) if kinds[k] == "chapel"), 0)  # (one village in ten has no chapel)
+    rest, free = [k for k in range(9) if k != first], [others[i] for i in order]
+    plots = {first: head}
+    lean = [k for k in rest if kinds[k] == "lean-to"]
+    if lean:  # on one of the longer plots
+        plots[lean[0]] = next(pl for pl in free if pl in others[:4])
+        rest.remove(lean[0])
+        free.remove(plots[lean[0]])
+    plots |= dict(zip(rest, free))
     for k in range(9):
         kind, (w, roof), door = kinds[k], colours[k], doors[k]
         px, py, along, deep, facing = plots[k]
@@ -953,10 +964,12 @@ def _village(p: _Plan, u: float) -> None:
         fa, fb, fh = sizes[k]
         a, b = (min(room, max(2, _u(lo + f * (hi - lo), u))) for lo, hi, f, room in ((a0, a1, fa, along), (b0, b1, fb, deep)))
         hw = _u(h0 + fh * (h1 - h0), u)
-        x0 = int(spots[k][0] * (along - a + 1))  # in the plot, seen from the green: x along the front, y going back
-        y0 = int(spots[k][1] * (deep - b + 1))
+        x0 = int(spots[k][0] * (along - a + 1))  # in the plot, seen from the street: x along the front, y going back
+        if k == first:  # in the middle, looking straight down the lane
+            x0 = (along - a) // 2
+        y0 = int(spots[k][1] * (min(deep - b, e) + 1))  # on the street or lane, or a stud or two back
         chimney = (WHITE if w != WHITE else RED) if extras[k][0] and max(a, b) >= 4 and hw >= 2 else None
-        q = _Plan(n, rng)  # the house in its plot, facing the front, turned to face the green below
+        q = _Plan(n, rng)  # the house in its plot, facing the front, turned to face the street or lane below
         if kind == "lean-to":
             s_ = _u(1, u)  # the shed, a layer lower, roofed flat
             main, left = a - s_, extras[k][1] == 0
@@ -987,11 +1000,11 @@ def _village(p: _Plan, u: float) -> None:
             ridge = {"cottage": "across", "town house": "deep", "hipped": "hip", "flat roof": "flat"}[kind]
             _house(q, x0, y0, a, b, w, roof, door, eaves=False, hw=hw, chimney=chimney, chimney_side=extras[k][1], ridge=ridge)
         for (x, y, z), slot in q.cells.items():
-            if facing == "front":  # the back row: the green is in front of it
+            if facing == "front":  # the back row: the street is in front of it
                 p.put(px + x, py + y, z, slot)
             elif facing == "back":
                 p.put(px + along - 1 - x, py + deep - 1 - y, z, slot)
-            elif facing == "right":  # up the left side
+            elif facing == "right":  # left of the lane, facing across it
                 p.put(px + deep - 1 - y, py + x, z, slot)
             else:
                 p.put(px + y, py + along - 1 - x, z, slot)

@@ -58,13 +58,19 @@ def test_a_forest_too_full_for_36_bricks_leaves_out_its_extras():
     assert any(b.color == "red" for b in full.bricks.values()), "apples where there's room"
 
 
-def test_the_village_leaves_its_middle_open():
-    # Nine houses round a green, every house in a plot round the edge: nothing in the middle to see past.
+def test_the_village_keeps_its_street_and_lane_open():
+    # Nine houses on a street with a lane off it, each fronting one of them: nothing stands in either, so
+    # every house can be seen down the street or the lane. (The street runs across or, turned, front to back.)
     for seed in range(6):
         for count in TIERS:
             m = generate(None, seed, design="village", bricks=count)
-            n, d = m.studs, max(1, int(2.75 * m.studs / 12 + 0.5))
-            assert not [c for c in m.cells() if d <= c[0] < n - d and d <= c[1] < n - d], (seed, count)
+            n, s = m.studs, m.studs / 12
+            d, r = max(1, int(2.75 * s + 0.5)), 2 * max(1, int(0.8 * s + 0.5))
+            lane, street = (n - r) // 2, n - d - r
+            open_ = {(x, y) for x in range(n) for y in range(street, street + r)}
+            open_ |= {(x, y) for x in range(lane, lane + r) for y in range(street)}
+            cells = {(x, y) for x, y, _ in m.cells()}
+            assert not cells & open_ or not {(y, n - 1 - x) for x, y in cells} & open_, (seed, count)
 
 
 def test_every_size_is_the_same_model():
