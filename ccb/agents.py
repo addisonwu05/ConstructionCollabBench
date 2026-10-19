@@ -181,6 +181,8 @@ class ClaudeAgent:
                         "type": "clear_tool_uses_20250919",
                         "trigger": {"type": "input_tokens", "value": 60000},
                         "keep": {"type": "tool_uses", "value": self.keep_tool_results},
+                        # clear in big batches, so the prompt cache is rebuilt rarely rather than every few calls
+                        "clear_at_least": {"type": "input_tokens", "value": 50000},
                     }
                 ]
             }
