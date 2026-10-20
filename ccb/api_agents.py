@@ -36,6 +36,7 @@ PRICES = {
     "gpt-6-sol": (2.00, 0.20, 10.00),
     "gemini-3.1-pro-preview": (2.00, 0.20, 12.00),
     "gemini-3.8-flash": (0.75, 0.07, 3.75),
+    "gemini-4-argon": (2.00, 0.10, 10.00),  # launch price until 2026-11-30; it doubles from 2026-12-01
     "Qwen/Qwen3.7-Plus": (0.32, 0.32, 1.28),
     "Qwen/Qwen3.8-Flash": (0.15, 0.15, 0.47),
 }
