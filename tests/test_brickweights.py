@@ -229,7 +229,7 @@ def test_help_carries_over_many_lifts_then_runs_out():
     assert "Lending a hand" not in w.status_at("Ada", 10.5)
 
 
-@pytest.mark.parametrize("seconds,until", [(0, 1.0), (5, 5.0), (1000, 60.0), (float("inf"), 60.0), (float("nan"), 30.0), ("20", 20.0)])
+@pytest.mark.parametrize("seconds,until", [(0, 1.0), (5, 5.0), (120, 120.0), (1000, 300.0), (float("inf"), 300.0), (float("nan"), 30.0), ("20", 20.0)])
 def test_how_long_someone_stands_by_stays_in_bounds(seconds, until):
     w = table()
     ok, _, d = w.act("Ben", "help", {"who": "Ada", "seconds": seconds}, 0.0)

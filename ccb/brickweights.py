@@ -22,7 +22,7 @@ heavy just doesn't budge ("too heavy for you and Ben"). Taking, putting and givi
 sliding a brick over the table is no trouble; it's lifting one on or off the model or a plate that takes
 the hands, whichever of place, remove, attach or lift does it.
 
-How a crew lifts. `help` someone and for up to a minute you stand by them: whatever they lift in that time,
+How a crew lifts. `help` someone and for up to five minutes you stand by them: whatever they lift in that time,
 you lift with them, one lift or many. Talking, looking and thinking don't get in the way; doing anything
 else with your hands means letting go. A team smaller than a brick needs can't lift it at all, so it can't
 finish that model.
@@ -49,7 +49,8 @@ from .world import Content, Labeler
 LEVELS = (25, 50)  # the setups: this percentage of a model's bricks take more than one person
 THREE_SHARE = 1 / 3  # of the heavy ones, taking three
 MAX_HANDS = 4  # the most anything takes, however big
-MAX_HELP_S = 60.0  # the longest one `help` lasts (as for one `wait`)
+MAX_HELP_S = 300.0  # the longest one `help` lasts. Thinking counts as table time: at 60 s, 14% of Argon's calls on the bricks
+# (31% on the 12x12 jigsaw) outlast it, against 1% of Claude's, so a helper would be gone before a slow thinker could lift
 FREE_HANDS = {"look_at_table", "look_at_model", "look_at_box", "read_whiteboard", "say", "wait", "help"}  # what doesn't mean letting go
 HEAVY_COSTS = {**BRICK_COSTS, "help": (1.0, 0.0, "")}
 HELP_TOOL = _tool(
