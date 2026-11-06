@@ -296,12 +296,12 @@ TOOLS = [
     ),
 ]
 
-SOCIAL = {"give", "point", "show", "wait"}  # pointless alone
+SOCIAL = {"give", "point", "show", "wait", "help"}  # pointless alone
 
 
 def tools_for(world: World, name: str, only: list[str] | None = None, sees_box: bool = True) -> list[dict]:
     """The tools this person has in this game (`only`: a team file's allow-list)."""
-    every = BRICK_TOOLS if getattr(world, "game", "jigsaw") == "bricks" else TOOLS
+    every = BRICK_TOOLS + getattr(world, "extra_tools", []) if getattr(world, "game", "jigsaw") == "bricks" else TOOLS
     if only is not None:
         unknown = set(only) - {t["name"] for t in every}
         if unknown:
@@ -434,6 +434,8 @@ def brick_system_prompt(name: str, world, sees_box: bool = True, only: list[str]
         "places with the same colours will do.",
         "",
     ]
+    if hasattr(world, "extra_rules"):  # (a variant of the table, such as ccb.brickweights)
+        lines += world.extra_rules(others) + [""]
     costs = [f"{what} {world.cost_text(action)}" for action, what in BRICK_COST_WORDS if action in offered]
     tail = []
     if talk:
@@ -460,6 +462,7 @@ BRICK_COST_WORDS = [
     ("remove", "taking one off"),
     ("attach", "pressing a section on"),
     ("lift", "lifting one off"),
+    ("help", "going over to lend a hand"),
     ("read_whiteboard", "reading the whiteboard"),
 ]
 BRICK_ID = {"type": "string", "description": "A brick id: the number under its picture in a pile."}

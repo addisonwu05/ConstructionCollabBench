@@ -180,6 +180,8 @@ class _Core:
         self.decisions = 0
         self.cost = 0.0
         self.stop_reason: str | None = None
+        if hasattr(world, "plan_of"):  # (ccb.brickweights: a helper's hands can be full with something else)
+            world.plan_of = lambda agent: self.state[agent].plan
 
     def _stop(self, reason: str) -> None:
         if self.stop_reason is None:
@@ -255,7 +257,7 @@ class _Core:
             if others:
                 lines.append("Right now: " + "; ".join(f"{o}: {self._activity(o, t, agent) or 'idle'}" for o in others) + ".")
         notes = f" Whiteboard: {len(w.notes)} note(s)." if w.allowed("read_whiteboard") and others else ""
-        lines.append(w.status(agent) + notes)
+        lines.append((w.status_at(agent, t) if hasattr(w, "status_at") else w.status(agent)) + notes)
         out.append("\n".join(lines))
         return out
 
@@ -429,7 +431,7 @@ class _Core:
 
     @staticmethod
     def _wake_reason(e: Event) -> str:
-        return {"say": "spoke", "show": "held something up", "point": "pointed something out"}.get(e.kind, "handed you something")
+        return {"say": "spoke", "show": "held something up", "point": "pointed something out", "help": "came over to lend a hand"}.get(e.kind, "handed you something")
 
     # ---- wrap up -----------------------------------------------------------------------------
 

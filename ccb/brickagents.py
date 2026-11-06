@@ -280,8 +280,9 @@ class BrickRandomAgent:
             "write_note": lambda: {"text": rng.choice(["roof: Ben", "", "walls first"])},
             "edit_note": lambda: {"note": rng.randint(0, 4), "text": rng.choice(["", "done"])},
             "wait": lambda: {"seconds": rng.choice([0, 5, 30, 1000, "x"])},
+            "help": lambda: {"who": rng.choice(people), "seconds": rng.choice([0, 5, 30, 1000, "x", float("nan")])},
         }
-        names = [t["name"] for t in BRICK_TOOLS] + ["bogus", "try_fit"]
+        names = [t["name"] for t in BRICK_TOOLS + getattr(w, "extra_tools", [])] + ["bogus", "try_fit"]
         actions = []
         for _ in range(rng.randint(0, 4)):
             name = rng.choice(names)

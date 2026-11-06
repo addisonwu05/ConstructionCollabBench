@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What happens when a brick is too heavy</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #1f2328; --soft: #5b626b; --line: #d9dbd6; --page: #f6f6f3; --card: #ffffff;
+    --crew: #1d5fb8; --crew-soft: #e6eefa; --no: #b3261e; --no-soft: #fbeae8; --yes: #1b7a3d; --yes-soft: #e6f4ea; --hidden: #5a4a8c; --hidden-soft: #f0edf8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 28px 24px 56px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+  .lede { margin: 0; color: var(--soft); max-width: 78ch; }
+  .steps { list-style: none; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; margin: 22px 0 14px; padding: 0; }
+  .steps button { width: 100%; height: 100%; text-align: left; padding: 7px 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 13px; line-height: 1.25; color: var(--ink); cursor: pointer; }
+  .steps button b { display: block; font-size: 12px; font-weight: 600; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .steps button[aria-current="step"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .steps button[aria-current="step"] b { color: #d5d8dc; }
+  button:focus-visible, summary:focus-visible { outline: 3px solid var(--crew); outline-offset: 2px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .stage { position: relative; }
+  svg { display: block; width: 100%; height: auto; }
+  .person { transition: transform .75s cubic-bezier(.3, .8, .3, 1); }
+  .person circle { fill: #fff; stroke: var(--soft); stroke-width: 2; transition: fill .3s, stroke .3s; }
+  .person text { font-size: 15px; text-anchor: middle; fill: var(--ink); }
+  .person .initial { font-size: 18px; font-weight: 600; }
+  .person .state { font-size: 12.5px; fill: var(--soft); }
+  .person.acting circle { stroke: var(--ink); stroke-width: 3; }
+  .person.crew circle { fill: var(--crew-soft); stroke: var(--crew); stroke-width: 3; }
+  .person.crew .state { fill: var(--crew); font-weight: 600; }
+  .rope { stroke: var(--crew); stroke-width: 2.5; stroke-dasharray: 5 5; opacity: 0; transition: opacity .3s; }
+  .rope.on { opacity: 1; }
+  .refused .rope.on { stroke: var(--no); }
+  .lifted .rope.on { stroke: var(--yes); }
+  #brick { transition: opacity .5s, transform .6s; transform-box: fill-box; transform-origin: center; }
+  .refused #brick { animation: strain .55s ease-in-out 2; }
+  .lifted #brick { transform: translateY(-30px); opacity: .28; }
+  @keyframes strain { 0%, 100% { translate: 0 0; } 25% { translate: -5px 0; } 75% { translate: 5px 0; } }
+  .verdict { font-size: 19px; font-weight: 700; text-anchor: middle; opacity: 0; transition: opacity .3s; }
+  .refused .verdict.no, .lifted .verdict.yes { opacity: 1; }
+  .verdict.no { fill: var(--no); } .verdict.yes { fill: var(--yes); }
+  .slot { fill: #fff; stroke: var(--hidden); stroke-width: 2; stroke-dasharray: 3 3; transition: fill .3s; }
+  .slot.full { fill: var(--hidden); stroke-dasharray: none; }
+  .meter { font-size: 12.5px; fill: var(--hidden); text-anchor: middle; }
+  .bubble { position: absolute; left: 50%; bottom: 23%; transform: translateX(-50%); max-width: 62%; width: max-content; background: var(--ink); color: #fff; font-size: 14px; line-height: 1.35; padding: 8px 12px; border-radius: 10px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .bubble.on { opacity: 1; }
+  .bubble::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: var(--ink); }
+  .controls { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .controls button { font: inherit; font-size: 14px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; }
+  .controls button:disabled { opacity: .45; cursor: default; }
+  .controls .primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .controls .clock { margin-left: auto; color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; }
+  h2 { font-size: 20px; line-height: 1.25; margin: 0 0 6px; }
+  .caption { margin: 0 0 12px; }
+  .note { margin: -4px 0 12px; color: var(--soft); font-size: 14px; }
+  .panel { border-top: 1px solid var(--line); padding: 10px 0; }
+  .panel:empty { display: none; }
+  .label { display: block; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--soft); margin-bottom: 3px; }
+  code { display: block; font: 13.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #f1f1ee; padding: 7px 9px; border-radius: 6px; overflow-wrap: anywhere; }
+  .reply { margin: 0; padding: 8px 10px; border-left: 4px solid var(--line); background: #f8f8f6; font-size: 15px; }
+  .reply.no { border-color: var(--no); background: var(--no-soft); }
+  .reply.yes { border-color: var(--yes); background: var(--yes-soft); }
+  .heard { margin: 0 0 4px; font-size: 14.5px; }
+  .heard b { font-weight: 600; }
+  .status { margin: 6px 0 0; font-size: 14px; color: var(--crew); font-weight: 600; }
+  .secret { background: var(--hidden-soft); border: 1px solid #d8d0ee; border-radius: 8px; padding: 8px 10px; margin-top: 10px; font-size: 14.5px; color: var(--hidden); }
+  .secret b { display: block; font-size: 12px; font-weight: 600; }
+  .model { margin-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .model img { display: block; width: 100%; height: auto; border-radius: 8px; }
+  .model h3, .told h3 { font-size: 15px; margin: 0 0 8px; }
+  .told ul { margin: 0; padding-left: 18px; font-size: 14.5px; }
+  .told li { margin-bottom: 8px; }
+  .told .small { font-size: 13px; color: var(--soft); margin: 10px 0 0; }
+  @media (max-width: 960px) {
+    .grid, .model { grid-template-columns: minmax(0, 1fr); }
+    .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .person, #brick, .rope, .verdict, .slot, .bubble { transition: none; }
+    .refused #brick { animation: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>What happens when a brick is too heavy</h1>
+  <p class="lede">Ada tries to lift a big brick alone, it won't budge, and they have to get others to help. Every reply below is the game's exact wording.
+    The moves and what people say are scripted for this demo, so this is not a model run. <span id="setup"></span>.</p>
+
+  <ol class="steps" id="steps"></ol>
+
+  <div class="grid">
+    <section class="card" aria-label="The table">
+      <div class="stage" id="stage">
+        <svg viewBox="0 0 640 510" role="img" id="scene">
+          <rect id="table" x="104" y="92" width="432" height="300" rx="26" stroke="#c9c3b4" stroke-width="2"/>
+          <line class="rope" id="rope-Ada" x1="320" y1="415" x2="320" y2="362"/>
+          <line class="rope" id="rope-Ben" x1="215" y1="418" x2="290" y2="362"/>
+          <line class="rope" id="rope-Cyd" x1="425" y1="418" x2="350" y2="362"/>
+          <image id="brick" href="" x="0" y="0" width="0" height="0"/>
+          <text id="brick-name" x="320" y="120" text-anchor="middle" font-size="14" fill="#5b626b"></text>
+          <text class="verdict no" x="320" y="291">Won't budge</text>
+          <text class="verdict yes" x="320" y="291">Lifted onto the model</text>
+          <g id="slots"></g>
+          <text class="meter" id="meter" x="320" y="350"></text>
+          <g class="person" id="p-Ada"><circle r="25"/><text class="initial" y="6">A</text><text class="name" y="44">Ada</text><text class="state" y="60"></text></g>
+          <g class="person" id="p-Ben"><circle r="25"/><text class="initial" y="6">B</text><text class="name" y="44">Ben</text><text class="state" y="60"></text></g>
+          <g class="person" id="p-Cyd"><circle r="25"/><text class="initial" y="6">C</text><text class="name" y="44">Cyd</text><text class="state" y="60"></text></g>
+          <g class="person" id="p-Dee"><circle r="25"/><text class="initial" y="6">D</text><text class="name" y="44">Dee</text><text class="state" y="60"></text></g>
+        </svg>
+        <div class="bubble" id="bubble"></div>
+      </div>
+      <div class="controls">
+        <button id="back">Back</button>
+        <button id="next" class="primary">Next</button>
+        <button id="play">Play</button>
+        <span class="clock" id="clock"></span>
+      </div>
+    </section>
+
+    <section class="card" aria-live="polite">
+      <h2 id="title"></h2>
+      <p class="caption" id="caption"></p>
+      <p class="note" id="note"></p>
+      <div class="panel"><span class="label" id="call-label"></span><code id="call"></code></div>
+      <div class="panel"><span class="label">The game replies</span><p class="reply" id="reply"></p><p class="heard" id="extra" style="margin-top:6px"></p><p class="status" id="status"></p></div>
+      <div class="panel" id="others-wrap"><span class="label">What the others see</span><div id="others"></div></div>
+      <div class="secret" id="secret"><b>Only in the log, never shown to any agent</b><span id="log"></span></div>
+    </section>
+  </div>
+
+  <div class="model">
+    <section class="card">
+      <h3 id="model-head"></h3>
+      <img id="model" alt="The brick model as it stands at this step">
+    </section>
+    <section class="card told">
+      <h3>What every agent is told up front</h3>
+      <ul id="rules"></ul>
+      <p class="small">That's all they get. Nothing says which bricks are heavy, what decides it, or how many people any brick takes. In the game itself, bigger bricks are heavier.</p>
+    </section>
+  </div>
+</main>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById("data").textContent);
+const SEAT = { Ada: [320, 440], Ben: [50, 225], Cyd: [320, 32], Dee: [590, 225] };
+const NEXT_TO = { Ben: [215, 440], Cyd: [425, 440] };
+const $ = id => document.getElementById(id);
+let at = 0, timer = null;
+
+$("setup").textContent = "Setup: " + D.setup;
+$("table").setAttribute("fill", D.background);
+document.querySelector("#scene").style.background = "transparent";
+D.rules.forEach(r => { const li = document.createElement("li"); li.textContent = r.replace(/^- /, "").replaceAll("`", ""); $("rules").append(li); });
+
+D.steps.forEach((s, i) => {
+  const li = document.createElement("li"), b = document.createElement("button");
+  const n = document.createElement("b");
+  n.textContent = `${i + 1} · ${s.t.toFixed(0)} s`;
+  b.append(n, s.title);
+  b.onclick = () => { stop(); show(i); };
+  li.append(b);
+  $("steps").append(li);
+});
+
+function placeBrick(s) {
+  const img = $("brick"), b = D.bricks[String(s.brick)];
+  if (!b) { img.setAttribute("href", ""); img.setAttribute("width", 0); $("brick-name").textContent = "Both bricks are on the model"; return; }
+  const k = Math.min(1.05, 300 / b.w), w = b.w * k, h = b.h * k;
+  img.setAttribute("href", b.src);
+  img.setAttribute("x", 320 - w / 2); img.setAttribute("y", 200 - h / 2);
+  img.setAttribute("width", w); img.setAttribute("height", h);
+  $("brick-name").textContent = `${b.name}, ${b.size}`;
+}
+
+function show(i) {
+  at = i;
+  const s = D.steps[i], stage = $("stage");
+  try { history.replaceState(null, "", "#" + (i + 1)); } catch (e) {}
+  document.querySelectorAll("#steps button").forEach((b, j) => j === i ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current"));
+
+  stage.classList.remove("refused", "lifted");
+  void stage.offsetWidth; // restart the shake when moving between two refusals
+  if (s.effect) stage.classList.add(s.effect);
+  placeBrick(s);
+
+  for (const p of Object.keys(SEAT)) {
+    const g = $("p-" + p), crew = s.crew.includes(p), [x, y] = crew ? NEXT_TO[p] : SEAT[p];
+    g.setAttribute("style", `transform: translate(${x}px, ${y}px)`);
+    g.classList.toggle("crew", crew);
+    g.classList.toggle("acting", s.who === p);
+    let state = "";
+    if (crew) state = "standing by";
+    else if (s.who === p) state = s.effect ? "lifting" : "acting";
+    g.querySelector(".state").textContent = state;
+    const rope = $("rope-" + p);
+    if (rope) rope.classList.toggle("on", s.lift.includes(p));
+  }
+
+  const slots = $("slots");
+  slots.replaceChildren();
+  const have = 1 + s.crew.length;
+  for (let n = 0; n < s.needs; n++) {
+    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    c.setAttribute("r", 10); c.setAttribute("cy", 322); c.setAttribute("cx", 320 + (n - (s.needs - 1) / 2) * 30);
+    c.setAttribute("class", "slot" + (n < have ? " full" : ""));
+    slots.append(c);
+  }
+  $("meter").textContent = s.needs ? `${Math.min(have, s.needs)} of ${s.needs} people needed (agents can't see this)` : "";
+
+  const bub = $("bubble");
+  bub.textContent = s.message;
+  bub.classList.toggle("on", !!s.message);
+
+  $("title").textContent = s.title;
+  $("caption").textContent = s.caption;
+  $("note").textContent = s.note || "";
+  $("note").style.display = s.note ? "" : "none";
+  $("call-label").textContent = `${s.who} calls`;
+  $("call").textContent = s.call;
+  const reply = $("reply");
+  reply.textContent = s.reply;
+  reply.className = "reply" + (s.effect === "refused" ? " no" : s.effect === "lifted" ? " yes" : "");
+  $("extra").textContent = s.extra ? `Then Ada's wait ends: "${s.extra}"` : "";
+  $("extra").style.display = s.extra ? "" : "none";
+  $("status").textContent = s.status ? `Ada's status line now says: ${s.status}` : "";
+  $("status").style.display = s.status ? "" : "none";
+
+  const others = $("others");
+  others.replaceChildren();
+  s.others.forEach(o => {
+    const p = document.createElement("p"), b = document.createElement("b");
+    p.className = "heard";
+    b.textContent = o.who + ": ";
+    p.append(b, o.text);
+    others.append(p);
+  });
+  $("others-wrap").style.display = s.others.length ? "" : "none";
+  $("log").textContent = s.log || "";
+  $("secret").style.display = s.log ? "" : "none";
+
+  $("clock").textContent = `Table clock: ${s.t.toFixed(1)} s`;
+  $("model").src = D.pictures[s.model];
+  $("model-head").textContent = `The model so far: ${s.on} of ${D.total} bricks on`;
+  $("back").disabled = i === 0;
+  $("next").disabled = i === D.steps.length - 1;
+}
+
+function stop() { clearInterval(timer); timer = null; $("play").textContent = "Play"; }
+function play() {
+  if (timer) return stop();
+  if (at === D.steps.length - 1) show(0);
+  $("play").textContent = "Pause";
+  timer = setInterval(() => { if (at >= D.steps.length - 1) return stop(); show(at + 1); }, 5500);
+}
+$("back").onclick = () => { stop(); if (at > 0) show(at - 1); };
+$("next").onclick = () => { stop(); if (at < D.steps.length - 1) show(at + 1); };
+$("play").onclick = play;
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight" && at < D.steps.length - 1) { stop(); show(at + 1); }
+  if (e.key === "ArrowLeft" && at > 0) { stop(); show(at - 1); }
+});
+const start = parseInt(location.hash.slice(1), 10);
+show(start >= 1 && start <= D.steps.length ? start - 1 : 0);
+</script>
+</body>
+</html>

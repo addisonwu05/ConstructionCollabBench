@@ -42,17 +42,20 @@ def _line(r: dict) -> str | None:
     if name in ("write_note", "edit_note") and ok:
         return f"📝 #{d.get('note')}: {d.get('text') or '(erased)'}"
     mark = "" if ok else "✗ "
+    crew = f" (with {', '.join(d['helpers'])})" if d.get("helpers") else ""  # (heavy bricks: ccb.brickweights)
+    if name == "help" and ok:
+        return f"🤝 standing by {d['to']} for up to {d['seconds']:g} s"
     if name == "place" and ok and d.get("on"):
-        return f"🧱 put brick {d['kind']} on {d['on']}'s plate at {d['at']} (turn {d['turn']}), layer {d['layer']}"
+        return f"🧱 put brick {d['kind']} on {d['on']}'s plate at {d['at']} (turn {d['turn']}), layer {d['layer']}{crew}"
     if name == "place" and ok:
         right = "✓" if d.get("correct") else "·"
-        return f"{right} put brick {d['kind']} on at {d['at']} (turn {d['turn']}), layer {d['layer']}"
+        return f"{right} put brick {d['kind']} on at {d['at']} (turn {d['turn']}), layer {d['layer']}{crew}"
     if name == "attach" and ok:
         turned = f", turned {d['turns']}×90°" if d.get("turns") else ""
         return (f"⬇ pressed a section of {len(d['bricks'])} bricks onto the model, {d['section']} over {d['to']}{turned}, "
-                f"layers {d['low']}–{d['high']} ({d['correct']} exactly right)")
+                f"layers {d['low']}–{d['high']} ({d['correct']} exactly right){crew}")
     if name == "lift" and ok:
-        return f"⬆ lifted a section of {len(d['bricks'])} bricks off the model at {d['at']}"
+        return f"⬆ lifted a section of {len(d['bricks'])} bricks off the model at {d['at']}{crew}"
     return f"{mark}{name} " + " ".join(f"{k}={json.dumps(v) if not isinstance(v, str) else v}" for k, v in a.items()) + (
         "" if ok else f" — {r['result'][:140]}")
 

@@ -29,6 +29,7 @@ from ccb.agents import ClaudeAgent, IdleAgent, OracleAgent, RandomAgent
 from ccb.api_agents import KEY_PREFIX, make_agent, provider_of
 from ccb.brickagents import BrickOracleAgent, BrickRandomAgent
 from ccb.bricks import DESIGNS, PALETTES, PARTS, PLATES, SCENES, TIERS, generate
+from ccb.brickweights import LEVELS, HeavyBrickWorld, HeavyOracleAgent, analyze_weights_run
 from ccb.brickworld import BRICK_COSTS, BrickWorld
 from ccb.images import BOARDS, GENERATORS
 from ccb.analysis import analyze_run
@@ -115,6 +116,10 @@ def parse_args() -> argparse.Namespace:
                         f"for another count, or alone takes the bricks the design comes to there")
     g.add_argument("--palette", choices=list(PALETTES), default="bright", help="bright: colours easy to tell apart; muted: close shades")
     g.add_argument("--brick-hints", action="store_true", help="also name each kind's size and colour in words (perfect-perception control)")
+    g.add_argument("--heavy", type=int, nargs="?", const=25, choices=LEVELS, default=None, metavar="PERCENT",
+                   help="with --design: hidden weights, by size. About this percentage of the bricks (25 or 50; just --heavy: 25) take 2 or 3 "
+                        "people to lift, nobody's told which, and people lend a hand with `help` (ccb/brickweights.py). A team smaller "
+                        "than the heaviest brick takes can't finish")
     g = ap.add_argument_group("rules of the game")
     g.add_argument("--comms", choices=["full", "talk", "none"], default="full", help="full: talk + whiteboard; talk: no whiteboard; none: no talking or writing")
     g.add_argument("--free-talk", action="store_true", help="speaking and writing take no time")
@@ -253,12 +258,16 @@ async def main(args: argparse.Namespace) -> object | None:
     bricks = args.design is not None
     if args.scripted == "oracle-sections" and not bricks:
         raise SystemExit("--scripted oracle-sections is for brick runs (--design); the jigsaw's oracle joins pieces off the board already")
+    if args.heavy and not bricks:
+        raise SystemExit("--heavy is for brick runs (--design): the jigsaw's pieces don't weigh anything")
+    if args.heavy and args.scripted in ("oracle-any", "oracle-sections"):
+        raise SystemExit("--heavy has a scripted oracle (and random and idle), but only the plain one: --scripted oracle")
     if bricks:
         if args.live:
             raise SystemExit("--live isn't there for brick runs yet: the replay is written when the run ends")
         count = args.bricks if args.bricks is not None or args.size else 36
         model = generate(args.size, args.seed, args.palette, args.design, bricks=count)
-        world = BrickWorld(
+        world = (HeavyBrickWorld if args.heavy else BrickWorld)(
             model,
             names,
             seed=args.seed,
@@ -268,9 +277,12 @@ async def main(args: argparse.Namespace) -> object | None:
             free_talk=args.free_talk,
             brick_hints=args.brick_hints,
             board_last=args.board_last,
-            durations=parse_durations(args.time, BRICK_COSTS),
+            durations=parse_durations(args.time, HeavyBrickWorld.costs if args.heavy else BRICK_COSTS),
             no_box={s.name for s in specs if not s.sees_box},
+            **({"heavy_share": args.heavy / 100} if args.heavy else {}),
         )
+        if args.heavy and len(names) < max(world.weights.values()):
+            print(f"Note: --heavy with {len(names)} at the table: some bricks take {max(world.weights.values())} people, so this team can't finish the model.")
     else:
         if args.size:
             args.rows = args.cols = args.size
@@ -298,8 +310,10 @@ async def main(args: argparse.Namespace) -> object | None:
         return None
 
     if bricks:
-        run_dir = make_run_dir(args.out, f"bricks-{args.design}-{len(model.bricks)}", args.seed)
+        run_dir = make_run_dir(args.out, f"bricks-{f'heavy{args.heavy}-' if args.heavy else ''}{args.design}-{len(model.bricks)}", args.seed)
         model.save(run_dir)
+        if args.heavy:
+            (run_dir / "weights.json").write_text(json.dumps(world.setup(), indent=2))
     else:
         label = re.sub(r"[^A-Za-z0-9]+", "-", Path(args.image).stem)
         run_dir = make_run_dir(args.out, label, args.seed)
@@ -319,7 +333,7 @@ async def main(args: argparse.Namespace) -> object | None:
             models.append("scripted:idle")
         elif args.scripted:
             share = {"oracle-any": "any", "oracle-sections": "sections"}.get(args.scripted, "split")
-            fuzzer, oracle = (BrickRandomAgent, BrickOracleAgent) if bricks else (RandomAgent, OracleAgent)
+            fuzzer, oracle = (BrickRandomAgent, HeavyOracleAgent if args.heavy else BrickOracleAgent) if bricks else (RandomAgent, OracleAgent)
             agents.append(
                 fuzzer(s.name, world, args.seed, args.scripted_delay)
                 if args.scripted == "random"
@@ -384,6 +398,7 @@ async def main(args: argparse.Namespace) -> object | None:
         tools={n: [t["name"] for t in fed[n][1]] for n in names},
         team=[{**vars(s)} for s in specs],
         labels=world.alias if world.labels == "private" else None,  # each person's own name for every piece
+        **({"weights": world.setup()} if args.heavy else {}),
     )
     server = None
     players = {a.name: a for a in agents if isinstance(a, HumanAgent)}
@@ -421,6 +436,8 @@ async def main(args: argparse.Namespace) -> object | None:
         replay = build_brick_replay(run_dir) if bricks else build_replay(run_dir)
         print(f"\nRun saved to {run_dir}/  (replay: {replay})")
     summary["analysis"] = analyze_brick_run(run_dir) if bricks else analyze_run(run_dir)
+    if args.heavy:
+        summary["analysis"]["weights"] = analyze_weights_run(run_dir)
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))
     a, sc = summary["analysis"], summary["analysis"]["scores"]
     ended = f"{'Completed' if summary['complete'] else 'Stopped (' + str(summary['stop_reason']) + ')'} at {summary['time_s']}s"
