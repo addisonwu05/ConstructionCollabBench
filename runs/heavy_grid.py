@@ -178,12 +178,16 @@ async def launch(a, jobs):
             os.makedirs(f"{a.out}/{j.tag}/aborted", exist_ok=True)
             shutil.move(str(d), f"{a.out}/{j.tag}/aborted/{d.name}")
             log(f"set aside {d.name}: {str(s.get('stop_reason'))[:200]}")
-    queue = sorted((j for j in jobs if j not in done), key=lambda j: (j.bricks, j.team))
+    going = {j for j, d, s in runs_in(a.out) if s is None and subprocess.run(["pgrep", "-f", str(d.parent)], capture_output=True).returncode == 0}
+    if going:
+        log(f"leaving {len(going)} runs alone that are still going")
+    queue = sorted((j for j in jobs if j not in done and j not in going), key=lambda j: (j.bricks, j.team))
     log(f"{len(queue)} runs to do, at most {a.max_runs} runs and {a.max_agents} agents at once")
     lost = lost_costs(a.out)
     spent = defaultdict(float, {tag: lost[tag] + sum((s or {}).get("cost_usd") or 0 for j, _, s in runs_in(a.out) if j.tag == tag) for tag in a.models.split(",")})
     committed, over = defaultdict(float), []
-    per_key = {tag: {k: 0 for k in range(1, n + 1)} for tag, n in keys.items()}
+    chosen = [int(k) for k in a.keys.split(",")] if a.keys else None
+    per_key = {tag: {k: 0 for k in (chosen or range(1, n + 1))} for tag, n in keys.items()}
     stamp = time.strftime("%Y%m%d-%H%M%S")
     cond, playing, running, stop, count = asyncio.Condition(), [0], [0], [False], [0]
     env = {k: v for k, v in os.environ.items() if a.scripted or k not in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY")}
@@ -264,6 +268,7 @@ def main():
     ap.add_argument("--budget", type=float, default=5000.0, help="USD a model: the hard stop")
     ap.add_argument("--max-agents", type=int, default=200, help="agents playing at once, over all runs")
     ap.add_argument("--max-runs", type=int, default=25, help="runs going at once")
+    ap.add_argument("--keys", default="", help="which of the provider's keys in .env to use, such as 2,3,4 (default: all)")
     ap.add_argument("--out", default=str(ROOT / "runs" / "heavy"))
     ap.add_argument("--code", default=str(ROOT / "runs" / "code" / "heavy_v1"), help="the frozen code real runs use")
     ap.add_argument("--status", action="store_true")
