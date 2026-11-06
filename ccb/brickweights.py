@@ -40,8 +40,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .brickagents import BrickOracleAgent
+from .brickdraw import draw_pile
 from .bricks import DESIGNS, TIERS, Brick, Build, Model, Pose, _brick_cells, cell_name, footprint, generate, parse_cell
-from .brickworld import BRICK_COSTS, BrickEvent, BrickWorld
+from .brickworld import BRICK_COSTS, PILE_KINDS, BrickEvent, BrickWorld
 from .prompts import _tool
 from .runtime import Action, Decision, Observation
 from .world import Content, Labeler
@@ -170,6 +171,17 @@ class HeavyBrickWorld(BrickWorld):
                 "else with your hands means letting go."
             )
         return lines
+
+    def _pile_pictures(self, kinds: list[str], counts: Counter | None, L: Labeler) -> list:
+        """As the plain table's, but with tiles that hold this model's biggest brick whole: size is all there is to
+        go on for weight, and the plain tile crops anything bigger than a 2x4. All tiles stay one size, so sizes compare."""
+        fit = (max(b.w for b in self.kinds.values()), max(b.l for b in self.kinds.values()))
+        if fit[0] <= 2 and fit[1] <= 4:
+            return super()._pile_pictures(kinds, counts, L)
+        colors = self.model.colors
+        scale = 22.0 * max(0.5, 4 / fit[1])
+        rows = [(L(k), self.kinds[k].w, self.kinds[k].l, colors[self.kinds[k].color], None if counts is None else counts[k]) for k in kinds]
+        return [draw_pile(rows[i:i + PILE_KINDS], fit=fit, scale=scale) for i in range(0, len(rows), PILE_KINDS)]
 
     def setup(self) -> dict:
         """The weighting, for the record: nobody at the table sees this."""

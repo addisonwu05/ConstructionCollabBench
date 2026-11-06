@@ -57,7 +57,8 @@ def test_scripted_runs_go_all_the_way_and_resume(tmp_path):
     assert "0 runs to do" in again, "a finished run is never repeated"
     more = grid("--scripted", "--out", out, *SMALL, "--teams", "4,8").stdout
     assert "1 runs to do" in more, "only what's missing"
-    assert "2/2 done" in grid("--status", "--out", out, *SMALL, "--teams", "4,8").stdout
+    shown = grid("--status", "--out", out, *SMALL, "--teams", "4,8").stdout
+    assert "claude: 2/2 done, 0 going, 0 not started" in shown and "of $5,000" in shown and "36 bricks, level 25, team  4: 1 done, 1 solved" in shown
     table = grid("--results", "--out", out, *SMALL, "--teams", "4,8").stdout
     assert "castle" not in table.splitlines()[0] and "results.csv" in table
     rows = list(csv.DictReader(open(f"{out}/results.csv")))
@@ -76,3 +77,28 @@ def test_a_silent_team_and_an_impossible_one_run_too(tmp_path):
     silent = next(r for r in rows if r["comms"] == "none")
     assert pair["complete"] == "False" and pair["stop"] == "time_limit", "two can't lift what takes three"
     assert silent["complete"] == "True" and int(silent["help_calls"]) > 0, "help needs no words"
+
+
+def test_the_budget_is_a_hard_stop(tmp_path):
+    out = str(tmp_path / "heavy")
+    r = grid("--scripted", "--budget", "49", "--out", out, *SMALL, "--teams", "4", check=False)
+    assert r.returncode == 1 and "NOT STARTING" in r.stdout and "would pass the $49 budget" in r.stdout and "1 held back by the budget" in r.stdout
+    assert not (tmp_path / "heavy" / "claude").exists(), "nothing ran"
+
+
+def test_flash_is_on_the_menu(tmp_path):
+    text = grid("--models", "flash", "--out", str(tmp_path / "x")).stdout
+    assert "flash (gemini-3.8-flash): 90 runs" in text and "$5,000 a model" in text
+
+
+def test_kimi_goes_through_bedrock(tmp_path):
+    text = grid("--models", "kimi", "--out", str(tmp_path / "x")).stdout
+    assert "kimi (global.moonshotai.kimi-k3): 90 runs" in text and "--model global.moonshotai.kimi-k3" in text
+
+
+def test_only_so_many_runs_go_at_once(tmp_path):
+    out = str(tmp_path / "heavy")
+    text = grid("--scripted", "--max-runs", "1", "--out", out, *SMALL, "--teams", "4,8").stdout
+    assert "at most 1 runs" in text and "finished: 0 runs still missing" in text
+    lines = [line.split(" ", 2)[2].split("Job(")[0] for line in text.splitlines() if " start " in line or " done " in line]
+    assert lines == ["start ", "done  ", "start ", "done  "], "one after the other"

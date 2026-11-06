@@ -18,6 +18,7 @@ import pytest
 
 import run as run_py
 from ccb.agents import ClaudeAgent
+from ccb.brickdraw import brick_tile
 from ccb.bricks import DESIGNS, TIERS, generate
 from ccb.brickweights import FREE_HANDS, LEVELS, MAX_HANDS, HeavyBrickWorld, analyze_weights, hands_for, setup_table, weigh
 from ccb.brickworld import BrickWorld
@@ -105,7 +106,22 @@ def test_the_level_reaches_the_table():
     assert prompt_for("Ada", a) == prompt_for("Ada", b), "nobody's told which level they're on"
 
 
-@pytest.mark.parametrize("design,count", [("castle", 36), ("village", 324), ("tower", 144)])
+def test_pile_pictures_show_big_bricks_whole_at_the_heavy_table_only():
+    m = generate(None, 0, design="pyramid", bricks=36)
+    assert max(b.l for b in m.bricks.values()) > 4, "a model with bricks bigger than the plain tile"
+    plain, heavy = BrickWorld(m, TEAM), HeavyBrickWorld(m, TEAM)
+    a, b = plain.view_table("Ada", "common", 1.0)[1], heavy.view_table("Ada", "common", 1.0)[1]
+    assert [x for x in a if isinstance(x, str)] == [x for x in b if isinstance(x, str)], "the words are the same"
+    pa, pb = [x for x in a if not isinstance(x, str)], [x for x in b if not isinstance(x, str)]
+    assert pa[0].tobytes() != pb[0].tobytes(), "the heavy table's tiles are made to fit"
+    assert brick_tile(2, 4, (200, 30, 30)).tobytes() == brick_tile(2, 4, (200, 30, 30), 22.0, (2, 4)).tobytes(), "the plain tile is as it was"
+    wide, narrow = brick_tile(4, 10, (200, 30, 30), 11.0, (6, 10)), brick_tile(1, 2, (200, 30, 30), 11.0, (6, 10))
+    assert wide.size == narrow.size and wide.tobytes() != narrow.tobytes(), "one tile size, so sizes compare"
+    background = wide.getpixel((0, 0))
+    assert all(wide.getpixel((x, y)) == background for x, y in ((0, wide.height - 1), (wide.width - 1, 0), (wide.width - 1, wide.height - 1))), "nothing runs off the tile"
+
+
+@pytest.mark.parametrize("design,count", [("castle", 36), ("village", 324), ("forest", 144)])
 def test_weights_dont_change_how_anything_looks(design, count):
     """The model is the very same one, in its own colours: the box and the pile look as they do without weights."""
     m = generate(None, 0, design=design, bricks=count)

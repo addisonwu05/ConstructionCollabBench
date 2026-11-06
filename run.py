@@ -72,7 +72,7 @@ def anthropic_keys_from_env_file() -> list[str]:
 def provider_key(provider: str, index: int | None) -> str:
     """The key for one provider's API: an exported one (OPENAI_API_KEY, GEMINI_API_KEY, TOGETHER_API_KEY), or
     the N-th in .env (--key N, wrapping around when that provider has fewer keys)."""
-    exported = {"openai": "OPENAI_API_KEY", "google": "GEMINI_API_KEY", "together": "TOGETHER_API_KEY"}[provider]
+    exported = {"openai": "OPENAI_API_KEY", "google": "GEMINI_API_KEY", "together": "TOGETHER_API_KEY", "bedrock": "AWS_API_KEY"}[provider]
     if index is None and os.environ.get(exported):
         return os.environ[exported]
     keys = keys_from_env_file(KEY_PREFIX[provider])
@@ -139,7 +139,8 @@ def parse_args() -> argparse.Namespace:
     g.add_argument("--print-prompt", action="store_true", help="show exactly what each agent would be fed, then exit (no API calls)")
     g.add_argument("--agents", default="3", help="how many people, or a comma-separated list of names")
     g.add_argument("--model", default="claude-opus-5-5",
-                   help="model id, or one per agent, comma-separated: claude-* (Anthropic), gpt-* (OpenAI), gemini-* (Google), Qwen/* (Together)")
+                   help="model id, or one per agent, comma-separated: claude-* (Anthropic), gpt-* (OpenAI), gemini-* (Google), Qwen/* (Together), "
+                        "global.* or us.* (Amazon Bedrock, such as global.moonshotai.kimi-k3)")
     g.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
     g.add_argument("--max-tokens", type=int, default=16000)
     g.add_argument("--no-fallback", action="store_true", help="don't opt into server-side refusal fallback")

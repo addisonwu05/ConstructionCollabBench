@@ -54,8 +54,10 @@ _unpriced: set[str] = set()
 
 
 def provider_of(model: str) -> str:
-    """Which API serves a model id: anthropic, openai, google or together."""
+    """Which API serves a model id: anthropic, openai, google, together or bedrock."""
     m = model.lower()
+    if m.startswith(("us.", "global.")):  # Bedrock's routes across regions (ccb/bedrock_agent.py)
+        return "bedrock"
     if m.startswith("claude"):
         return "anthropic"
     if m.startswith(("gpt", "o1", "o3", "o4")):
@@ -67,7 +69,7 @@ def provider_of(model: str) -> str:
     raise ValueError(f"don't know which API serves {model!r}")
 
 
-KEY_PREFIX = {"anthropic": "anthropic_api_key", "openai": "openai_api_key", "google": "gemini_api_key", "together": "together_api_key_qwen"}
+KEY_PREFIX = {"anthropic": "anthropic_api_key", "openai": "openai_api_key", "google": "gemini_api_key", "together": "together_api_key_qwen", "bedrock": "aws_api_key"}
 
 
 def estimate_cost(model: str, prompt: int, cached: int, output: int) -> float:
@@ -120,6 +122,7 @@ class _ApiAgent:
 
     provider = ""
     url = ""
+    retry_for = RETRY_FOR_S
 
     def __init__(
         self,
@@ -202,8 +205,8 @@ class _ApiAgent:
                 wait = r.headers.get("retry-after")
                 if wait and wait.replace(".", "", 1).isdigit():
                     delay = max(delay, float(wait))
-            if loop.time() - start + delay > RETRY_FOR_S:
-                raise RuntimeError(f"{self.provider}: still failing after {RETRY_FOR_S / 60:.0f} min: {problem}")
+            if loop.time() - start + delay > self.retry_for:
+                raise RuntimeError(f"{self.provider}: still failing after {self.retry_for / 60:.0f} min: {problem}")
             self.retries += 1
             await asyncio.sleep(delay * random.uniform(0.8, 1.2))
             delay = min(delay * 2, 60.0)
@@ -392,4 +395,8 @@ class ChatAgent(_ApiAgent):
 
 
 def make_agent(name: str, world: World, http: httpx.AsyncClient, key: str, model: str, **kwargs) -> _ApiAgent:
+    if provider_of(model) == "bedrock":
+        from .bedrock_agent import ConverseAgent
+
+        return ConverseAgent(name, world, http, key, model, **kwargs)
     return ResponsesAgent(name, world, http, key, model, **kwargs) if provider_of(model) == "openai" else ChatAgent(name, world, http, key, model, **kwargs)

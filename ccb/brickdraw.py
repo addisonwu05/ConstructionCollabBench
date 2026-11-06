@@ -244,15 +244,16 @@ def draw_scene(studs: int, bricks: dict[str, Brick], poses: dict[str, Pose], col
 
 
 @lru_cache(maxsize=512)
-def brick_tile(w: int, l: int, rgb: tuple[int, int, int], scale: float = 22.0) -> Image.Image:
-    """One loose brick, long side left to right, on a tile the same size for every brick (sizes compare)."""
+def brick_tile(w: int, l: int, rgb: tuple[int, int, int], scale: float = 22.0, fit: tuple[int, int] = (2, 4)) -> Image.Image:
+    """One loose brick, long side left to right, on a tile the same size for every brick (sizes compare). The tile
+    holds a brick of `fit` (narrow, long) whole; a bigger one is cropped, so pass the biggest in the pile."""
     cam = Camera.of("front")
-    big = np.array([(x, y, z) for x in (-0.3, 4.3) for y in (-0.3, 2.3) for z in (-0.1, BRICK_H + STUD_H + 0.1)])
+    big = np.array([(x, y, z) for x in (-0.3, fit[1] + 0.3) for y in (-0.3, fit[0] + 0.3) for z in (-0.1, BRICK_H + STUD_H + 0.1)])
     xy, _ = cam.project(big)
     lo = xy.min(0)
     size = tuple(int(math.ceil(v * scale)) for v in xy.max(0) - lo)
     cv = _Canvas(cam, lo, size, scale)
-    x0, y0 = 2 - l / 2, 1 - w / 2  # centred where a 2x4 would sit
+    x0, y0 = fit[1] / 2 - l / 2, fit[0] / 2 - w / 2  # centred on the tile
     cv.box((x0, y0, 0), (x0 + l, y0 + w, BRICK_H), rgb)
     for i in range(l):
         for j in range(w):
@@ -260,10 +261,10 @@ def brick_tile(w: int, l: int, rgb: tuple[int, int, int], scale: float = 22.0) -
     return cv.image()
 
 
-def draw_pile(kinds: list[tuple[str, int, int, tuple[int, int, int], int | None]], cols: int = 8) -> Image.Image:
+def draw_pile(kinds: list[tuple[str, int, int, tuple[int, int, int], int | None]], cols: int = 8, fit: tuple[int, int] = (2, 4), scale: float = 22.0) -> Image.Image:
     """Loose bricks sorted by kind: one tile per kind, as (id, narrow side, long side, colour, how many),
     labelled with the kind's id and how many of it there are ("3  x10": the picture's font has no ×), or just the id if the count is None."""
-    tiles = [brick_tile(w, l, rgb) for _, w, l, rgb, _ in kinds]
+    tiles = [brick_tile(w, l, rgb, scale, fit) for _, w, l, rgb, _ in kinds]
     tw, th = tiles[0].size if tiles else (1, 1)
     cols = max(1, min(cols, len(tiles)))
     rows = max(1, -(-len(tiles) // cols))

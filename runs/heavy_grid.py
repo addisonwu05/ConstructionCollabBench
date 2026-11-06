@@ -9,6 +9,8 @@ talking): 10 runs a model.
 What can end a run, all of them on purpose: table time 1800 / 3600 / 5400 s at 36 / 144 / 324 bricks; --max-cost per run
 ($50, or $15 with --pilot); solving it. No call cap (--max-calls 100000). A run that dies on an API error is set aside and
 retried, up to 3 tries; on a billing or key error nothing new starts, and running the same command picks up what's missing.
+--budget (USD a model, $5000) is the hard stop: a run only starts if what's spent, plus the cap of every run going, plus its
+own cap, stays within it. Runs set aside count too, at the cap if their cost is unknown.
 
   python3 runs/heavy_grid.py [--pilot] [--models claude,argon] [--levels 25,50] [--teams 4,8,16] [--sizes 36,144,324] [--designs ...]
   python3 runs/heavy_grid.py --status | --results      # how far along; a table and results.csv
@@ -19,7 +21,7 @@ from collections import defaultdict, namedtuple
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MODELS = {"claude": ("claude-opus-5-5", "anthropic_api_key"), "argon": ("gemini-4-argon", "gemini_api_key"), "gpt": ("gpt-6.1-sol", "openai_api_key")}
+MODELS = {"claude": ("claude-opus-5-5", "anthropic_api_key"), "argon": ("gemini-4-argon", "gemini_api_key"), "flash": ("gemini-3.8-flash", "gemini_api_key"), "gpt": ("gpt-6.1-sol", "openai_api_key"), "kimi": ("global.moonshotai.kimi-k3", "aws_api_key")}
 DESIGNS, SIZES, LEVELS, TEAMS = "pyramid,tower,castle,forest,village", "36,144,324", "25,50", "4,8,16"
 TIME = {36: 1800, 144: 3600, 324: 5400}
 FINISHED = {"complete", "time_limit", "cost_limit", "nothing_left_to_do", "decision_limit"}
@@ -75,6 +77,53 @@ def runs_in(out):
     return found
 
 
+def lost_costs(out):
+    """Per model: what went on runs set aside, from their logs (OUT/<tag>/aborted/)."""
+    lost = defaultdict(float)
+    for d in glob.glob(f"{out}/*/aborted/*"):
+        tag = Path(d).parent.parent.name
+        s = summary_of(d)
+        lost[tag] += (s or {}).get("cost_usd") or running_cost(d)
+    return lost
+
+
+def running_cost(d):
+    """What a run has spent so far, from the decisions in its log."""
+    total = 0.0
+    try:
+        with open(Path(d) / "events.jsonl") as f:
+            for line in f:
+                if line.startswith('{"kind": "decision"'):
+                    total += float((json.loads(line).get("info") or {}).get("cost") or 0.0)
+    except OSError:
+        pass
+    return total
+
+
+def status(a, jobs):
+    """One block per model: how far along, what's been spent, how runs ended, and by cell."""
+    runs = runs_in(a.out)
+    lost = lost_costs(a.out)
+    for tag in a.models.split(","):
+        mine = [(j, d, s) for j, d, s in runs if j.tag == tag]
+        done = [(j, d, s) for j, d, s in mine if ended_ok(s)]
+        going = [(j, d) for j, d, s in mine if s is None]
+        want = [j for j in jobs if j.tag == tag]
+        finished = sum(s.get("cost_usd") or 0 for _, _, s in done)
+        live = sum(running_cost(d) for _, d in going)
+        ends = defaultdict(int)
+        for _, _, s in done:
+            ends[str(s.get("stop_reason")).split(":")[0]] += 1
+        print(f"{tag}: {len(done)}/{len(want)} done, {len(going)} going, {len(want) - len(done) - len(going)} not started | ${finished + live + lost[tag]:,.2f} spent "
+              f"(${finished:,.2f} finished, ${live:,.2f} going, ${lost[tag]:,.2f} set aside) of ${a.budget:,.0f} | ended: {dict(ends)}")
+        cells = defaultdict(list)
+        for j, _, s in done:
+            cells[(j.bricks, j.level, j.team)].append(s)
+        for (n, lv, t), g in sorted(cells.items()):
+            print(f"    {n:3d} bricks, level {lv}, team {t:2d}: {len(g)} done, {sum(s['complete'] for s in g)} solved, "
+                  f"{sum(s['cell_accuracy'] for s in g) / len(g):4.0%} right, ${sum(s.get('cost_usd') or 0 for s in g) / len(g):6.2f} each")
+
+
 def plan(a, jobs):
     done = {j for j, _, s in runs_in(a.out) if ended_ok(s)}
     for tag in a.models.split(","):
@@ -82,7 +131,7 @@ def plan(a, jobs):
         left = [j for j in mine if j not in done]
         print(f"{tag} ({MODELS[tag][0]}): {len(mine)} runs, {len(mine) - len(left)} done, {len(left)} to do; "
               f"at most ${len(left) * a.max_cost:,.0f} at ${a.max_cost:g} a run; {sum(j.team for j in left)} agents in all")
-    print("Limits: table time " + ", ".join(f"{t} s at {n} bricks" for n, t in TIME.items()) + f"; ${a.max_cost:g} a run; no call cap.")
+    print("Limits: table time " + ", ".join(f"{t} s at {n} bricks" for n, t in TIME.items()) + f"; ${a.max_cost:g} a run; ${a.budget:,.0f} a model; no call cap.")
     if jobs:
         print("For example: " + " ".join(command(jobs[0], a, f"{a.out}/{jobs[0].tag}/<started>/runs")[1:]))
     print("Nothing started. --go starts real runs (API keys, real money).")
@@ -126,45 +175,63 @@ async def launch(a, jobs):
     done = {j for j, _, s in runs_in(a.out) if ended_ok(s)}
     for j, d, s in runs_in(a.out):
         if s is not None and not ended_ok(s):
-            os.makedirs(f"{a.out}/aborted", exist_ok=True)
-            shutil.move(str(d), f"{a.out}/aborted/{d.name}")
+            os.makedirs(f"{a.out}/{j.tag}/aborted", exist_ok=True)
+            shutil.move(str(d), f"{a.out}/{j.tag}/aborted/{d.name}")
             log(f"set aside {d.name}: {str(s.get('stop_reason'))[:200]}")
     queue = sorted((j for j in jobs if j not in done), key=lambda j: (j.bricks, j.team))
-    log(f"{len(queue)} runs to do, at most {a.max_agents} agents at once")
+    log(f"{len(queue)} runs to do, at most {a.max_runs} runs and {a.max_agents} agents at once")
+    lost = lost_costs(a.out)
+    spent = defaultdict(float, {tag: lost[tag] + sum((s or {}).get("cost_usd") or 0 for j, _, s in runs_in(a.out) if j.tag == tag) for tag in a.models.split(",")})
+    committed, over = defaultdict(float), []
+    per_key = {tag: {k: 0 for k in range(1, n + 1)} for tag, n in keys.items()}
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    cond, playing, stop, count = asyncio.Condition(), [0], [False], [0]
+    cond, playing, running, stop, count = asyncio.Condition(), [0], [0], [False], [0]
     env = {k: v for k, v in os.environ.items() if a.scripted or k not in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY")}
 
     async def attempt(job):
         async with cond:
-            await cond.wait_for(lambda: playing[0] == 0 or playing[0] + job.team <= a.max_agents)
+            await cond.wait_for(lambda: playing[0] == 0 or (playing[0] + job.team <= a.max_agents and running[0] < a.max_runs))
+            if spent[job.tag] + committed[job.tag] + a.max_cost > a.budget:
+                over.append(job)
+                log(f"NOT STARTING {job}: ${spent[job.tag]:,.2f} spent + ${committed[job.tag]:,.2f} in play + ${a.max_cost:g} would pass the ${a.budget:,.0f} budget")
+                return "budget"
             playing[0] += job.team
+            running[0] += 1
+            committed[job.tag] += a.max_cost
+        key = None
         try:
             if stop[0]:
                 return "stop"
             base = Path(a.out) / job.tag / stamp
             base.mkdir(parents=True, exist_ok=True)
             count[0] += 1
-            key = (count[0] % keys[job.tag]) + 1 if keys.get(job.tag) else None
+            if per_key.get(job.tag):
+                key = min(per_key[job.tag], key=per_key[job.tag].get)  # the key with the fewest agents on it
+                per_key[job.tag][key] += job.team
             logf = base / f"{job.design}-{job.bricks}_{job.level}_{job.team}_{job.comms}.log"
             log(f"start {job}")
             with open(logf, "w") as fh:
                 proc = await asyncio.create_subprocess_exec(*command(job, a, base / "runs", key), cwd=code, env=env, stdout=fh, stderr=asyncio.subprocess.STDOUT)
                 await proc.wait()
         finally:
+            if key:
+                per_key[job.tag][key] -= job.team
             async with cond:
                 playing[0] -= job.team
+                running[0] -= 1
+                committed[job.tag] -= a.max_cost
                 cond.notify_all()
         text = logf.read_text()
         run_dir = next((l.split("Run saved to ")[1].split("/  (")[0] for l in text.splitlines() if "Run saved to" in l), None)
         s = summary_of(run_dir) if run_dir else None
+        spent[job.tag] += (s or {}).get("cost_usd") if s and s.get("cost_usd") is not None else a.max_cost  # (unknown: assume the cap)
         if ended_ok(s):
             log(f"done  {job}: {s['stop_reason']}, {s['cells_right']}/{s['cells_total']} studs right, {s['time_s']} s, ${s.get('cost_usd') or 0:.2f}")
             return "done"
         reason = str(s.get("stop_reason")) if s else f"no summary (exit {proc.returncode}), see {logf}"
         if run_dir and os.path.isdir(run_dir):
-            os.makedirs(f"{a.out}/aborted", exist_ok=True)
-            shutil.move(run_dir, f"{a.out}/aborted/{os.path.basename(run_dir)}")
+            os.makedirs(f"{a.out}/{job.tag}/aborted", exist_ok=True)
+            shutil.move(run_dir, f"{a.out}/{job.tag}/aborted/{os.path.basename(run_dir)}")
         if any(w in reason.lower() for w in STOP_WORDS):
             stop[0] = True
             log(f"STOPPING (billing or key trouble): {reason[:300]}. Nothing new starts; run this again to resume.")
@@ -181,7 +248,7 @@ async def launch(a, jobs):
 
     await asyncio.gather(*(one(j) for j in queue))
     left = len({j for j in jobs} - {j for j, _, s in runs_in(a.out) if ended_ok(s)})
-    log(f"finished: {left} runs still missing" + ("; stopped on billing/key trouble" if stop[0] else ""))
+    log(f"finished: {left} runs still missing" + ("; stopped on billing/key trouble" if stop[0] else "") + (f"; {len(over)} held back by the budget" if over else ""))
     return left
 
 
@@ -194,7 +261,9 @@ def main():
     ap.add_argument("--levels", default=LEVELS, help="0 is no weights")
     ap.add_argument("--teams", default=TEAMS)
     ap.add_argument("--max-cost", type=float, default=None, help="USD a run: 50, or 15 with --pilot")
+    ap.add_argument("--budget", type=float, default=5000.0, help="USD a model: the hard stop")
     ap.add_argument("--max-agents", type=int, default=200, help="agents playing at once, over all runs")
+    ap.add_argument("--max-runs", type=int, default=25, help="runs going at once")
     ap.add_argument("--out", default=str(ROOT / "runs" / "heavy"))
     ap.add_argument("--code", default=str(ROOT / "runs" / "code" / "heavy_v1"), help="the frozen code real runs use")
     ap.add_argument("--status", action="store_true")
@@ -224,9 +293,7 @@ def main():
     elif a.results:
         results(a)
     elif a.status:
-        done = {j for j, _, s in runs_in(a.out) if ended_ok(s)}
-        spent = sum((s or {}).get("cost_usd") or 0 for j, _, s in runs_in(a.out) if ended_ok(s))
-        print(f"{len(done & set(jobs))}/{len(jobs)} done, ${spent:,.2f} spent on finished runs")
+        status(a, jobs)
     elif a.scripted or a.go:
         if a.go and not Path(a.code).exists():
             raise SystemExit(f"no frozen code at {a.code}: run with --freeze first")
