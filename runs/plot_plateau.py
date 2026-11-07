@@ -8,7 +8,7 @@ the boards, as in plot_time.py), per puzzle size:
 - points of the puzzle gained per doubling of the team, in the share right when the runs ended.
 Hollow = never reached within the cutoff (drawn at the cutoff: a lower bound) or reached only after the cost cap had
 stopped one of that cell's runs; those are left out of the fits and steps.
-usage: python3 runs/plot_plateau.py [MODEL ...]   (default: gpt-6.1-sol gemini-3.8-flash)"""
+usage: python3 runs/plot_plateau.py [MODEL ...]   (default: gpt-6.1-sol claude-opus-5-5 gemini-4-argon gemini-3.8-flash)"""
 import csv, json, math, os, statistics as st, sys
 import matplotlib
 matplotlib.use("Agg")
@@ -21,7 +21,7 @@ ROOT = "/Users/addisonwu/Desktop/ConstructionCollabBench"
 TEAMS = [1, 2, 4, 8, 12, 16, 32]
 CUTOFF = {3: 600, 6: 1800, 12: 3600, 18: 5400}
 SIZE_COLORS = {3: "#9ecae1", 6: "#4292c6", 12: "#08519c", 18: "#08306b"}
-NAMES = {"gpt-6.1-sol": "GPT", "claude-opus-5-5": "Claude", "gemini-3.1-pro-preview": "Gemini Pro", "gemini-3.8-flash": "Gemini Flash"}
+NAMES = {"gpt-6.1-sol": "GPT", "claude-opus-5-5": "Claude", "gemini-3.1-pro-preview": "Gemini Pro", "gemini-3.8-flash": "Gemini Flash", "gemini-4-argon": "Gemini Argon"}
 LEVELS = {50: ("-", "o"), 90: ("--", "s")}
 DOUBLINGS = [(1, 2), (2, 4), (4, 8), (8, 16), (16, 32)]
 
@@ -57,7 +57,7 @@ def fit(ns, ts):
     return (float(a), float(b)) if b > 0 else None
 
 
-for model in sys.argv[1:] or ["gpt-6.1-sol", "gemini-3.8-flash"]:
+for model in sys.argv[1:] or ["gpt-6.1-sol", "claude-opus-5-5", "gemini-4-argon", "gemini-3.8-flash"]:
     mine = [r for r in rows if r["model"] == model]
     sizes = sorted({int(r["size"]) for r in mine})
     fig, ax = plt.subplots(2, 2, figsize=(15, 11))
@@ -157,7 +157,8 @@ for model in sys.argv[1:] or ["gpt-6.1-sol", "gemini-3.8-flash"]:
     fig.text(0.01, 0.005, "\n".join(notes), family="monospace", fontsize=8.6, va="bottom")
     fig.suptitle(f"{NAMES[model]}: where adding agents stops paying off (from the progress curves, mean over the boards)", fontsize=12, y=0.99)
     fig.tight_layout(rect=(0, 0.02 + 0.0128 * sum(n.count("\n") + 1 for n in notes), 1, 0.93))
-    out = f"{ROOT}/runs/plateau_{model}.png"
+    out = f"{ROOT}/runs/figures/2d_jigsaw/plateau_{model}.png"
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     fig.savefig(out, dpi=125)
     print("saved", out)
     print("\n".join(notes))

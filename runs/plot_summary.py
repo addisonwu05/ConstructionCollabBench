@@ -1,4 +1,4 @@
-"""The plateau story in one figure, one row per model (GPT, Claude, Gemini Flash). Left four panels: progress over
+"""The plateau story in one figure, one row per model (GPT, Claude, Gemini Argon, Gemini Flash). Left four panels: progress over
 table time (mean over the boards), one line per team size, on a log time axis, where the same gap between neighbouring
 team sizes means the same speed-up and curves bunching up mean a plateau. Right: GPT's time to get half the pieces right
 against team size (dotted: perfect scaling); Flash's share of the pieces right at the end, as it never got halfway on
@@ -18,7 +18,7 @@ TEAMS = [1, 2, 4, 8, 12, 16, 32]
 CUTOFF = {3: 600, 6: 1800, 12: 3600, 18: 5400}
 SIZE_COLORS = {3: "#9ecae1", 6: "#4292c6", 12: "#08519c", 18: "#08306b"}
 TEAM_COLORS = dict(zip(TEAMS, plt.cm.viridis(np.linspace(0.85, 0.0, len(TEAMS)))))
-MODELS = {"gpt-6.1-sol": "GPT", "claude-opus-5-5": "Claude", "gemini-3.8-flash": "Gemini Flash"}
+MODELS = {"gpt-6.1-sol": "GPT", "claude-opus-5-5": "Claude", "gemini-4-argon": "Gemini Argon", "gemini-3.8-flash": "Gemini Flash"}
 
 rows = list(csv.DictReader(open(f"{ROOT}/runs/results.csv")))
 
@@ -59,7 +59,9 @@ def half_time(model, size, n):
     return (grids[size][hit[0]] / 60, not stop[hit[0]]) if len(hit) else (None, False)
 
 
-fig = plt.figure(figsize=(25, 15.5))
+fig = plt.figure(figsize=(25, 5.15 * len(MODELS) + 1.6))
+TOP = 1 - 1.45 / fig.get_figheight()
+LEGEND_Y = 1 - 0.6 / fig.get_figheight()
 gs = fig.add_gridspec(len(MODELS), 5, width_ratios=(1, 1, 1, 1, 1.25), hspace=0.42, wspace=0.28)
 for row, (model, name) in enumerate(MODELS.items()):
     for j, size in enumerate(sorted(CUTOFF)):
@@ -126,12 +128,14 @@ for row, (model, name) in enumerate(MODELS.items()):
 
 fig.legend(handles=[Line2D([], [], color=TEAM_COLORS[n], lw=2, label=f"{n} agent{'s' if n > 1 else ''}") for n in TEAMS]
            + [Line2D([], [], color="#555", ls=":", lw=2, label="dotted: the cost cap had stopped a run")],
-           loc="upper left", bbox_to_anchor=(0.03, 0.958), ncol=len(TEAMS) + 1, frameon=False, fontsize=9.5)
+           loc="upper left", bbox_to_anchor=(0.03, LEGEND_Y), ncol=len(TEAMS) + 1, frameon=False, fontsize=9.5)
 fig.legend(handles=[Line2D([], [], color=SIZE_COLORS[s], lw=2.2, marker="o", label=f"{s}x{s}") for s in sorted(CUTOFF)],
-           loc="upper right", bbox_to_anchor=(0.995, 0.958), ncol=4, frameon=False, fontsize=9.5)
-fig.suptitle("Adding agents helps less with every doubling: GPT (top) keeps gaining to 32 agents on the big puzzles; Claude (middle) stops gaining by ~8 on the small ones; Gemini Flash (bottom) stalls earliest\n"
-             "(log time axis: equal gaps between curves = equal speed-ups, bunching = a plateau. Claude's 18x18 runs with 4+ agents are still going and not shown yet)", fontsize=12.5, y=0.995)
-fig.subplots_adjust(left=0.05, right=0.99, top=0.905, bottom=0.05)
-out = f"{ROOT}/runs/plateau_summary.png"
+           loc="upper right", bbox_to_anchor=(0.995, LEGEND_Y), ncol=4, frameon=False, fontsize=9.5)
+fig.suptitle("Jigsaw (2D): pieces right over table time, one row per model (mean over the 5 boards); right: time to half the puzzle against team size "
+             "(Gemini Flash: how much got done, as it never got halfway on the big puzzles)\n"
+             "(log time axis: equal gaps between curves = equal speed-ups, bunching = a plateau)", fontsize=12.5, y=0.995)
+fig.subplots_adjust(left=0.05, right=0.99, top=TOP, bottom=0.8 / fig.get_figheight())
+out = f"{ROOT}/runs/figures/2d_jigsaw/plateau_summary.png"
+os.makedirs(os.path.dirname(out), exist_ok=True)
 fig.savefig(out, dpi=125)
 print("saved", out)

@@ -2,7 +2,7 @@
 A solved run counts as 100% from the moment it solved. A run stopped early by the cost cap is carried at its last
 count from then on (a lower bound), and its line turns dotted from the first such stop. Rows: all 5 boards, scenes
 (landscape, tokyo), abstract boards (abstract, camo, splats).
-usage: python3 runs/plot_time.py [MODEL ...]   (default: gpt-6.1-sol gemini-3.8-flash)"""
+usage: python3 runs/plot_time.py [MODEL ...]   (default: gpt-6.1-sol claude-opus-5-5 gemini-4-argon gemini-3.8-flash)"""
 import csv, glob, json, os, sys
 import matplotlib
 matplotlib.use("Agg")
@@ -13,7 +13,7 @@ from matplotlib.lines import Line2D
 ROOT = "/Users/addisonwu/Desktop/ConstructionCollabBench"
 TEAMS = [1, 2, 4, 8, 12, 16, 32]
 CUTOFF = {3: 600, 6: 1800, 12: 3600, 18: 5400}
-NAMES = {"gpt-6.1-sol": "GPT", "claude-opus-5-5": "Claude", "gemini-3.1-pro-preview": "Gemini Pro", "gemini-3.8-flash": "Gemini Flash"}
+NAMES = {"gpt-6.1-sol": "GPT", "claude-opus-5-5": "Claude", "gemini-3.1-pro-preview": "Gemini Pro", "gemini-3.8-flash": "Gemini Flash", "gemini-4-argon": "Gemini Argon"}
 GROUPS = {"all 5 boards": ("landscape", "abstract", "tokyo", "camo", "splats"), "scenes (landscape, tokyo)": ("landscape", "tokyo"),
           "abstract boards (abstract, camo, splats)": ("abstract", "camo", "splats")}
 COLORS = dict(zip(TEAMS, plt.cm.viridis(np.linspace(0.85, 0.0, len(TEAMS)))))
@@ -51,7 +51,7 @@ def curve(r, grid):
     return y, (grid > end) & (r["stop_reason"] == "cost_limit")
 
 
-for model in sys.argv[1:] or ["gpt-6.1-sol", "gemini-3.8-flash"]:
+for model in sys.argv[1:] or ["gpt-6.1-sol", "claude-opus-5-5", "gemini-4-argon", "gemini-3.8-flash"]:
     mine = [r for r in rows if r["model"] == model]
     sizes = sorted({int(r["size"]) for r in mine})
     fig, ax = plt.subplots(len(GROUPS), len(sizes), figsize=(4.6 * len(sizes), 3.5 * len(GROUPS)), squeeze=False)
@@ -97,7 +97,8 @@ for model in sys.argv[1:] or ["gpt-6.1-sol", "gemini-3.8-flash"]:
     fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False, fontsize=9.5)
     fig.suptitle(f"{NAMES[model]}: pieces right over table time, mean over the boards (a solved run stays at 100%; each panel runs until its last run ended)", fontsize=12)
     fig.tight_layout(rect=(0, 0.04, 1, 0.96))
-    out = f"{ROOT}/runs/time_curves_{model}.png"
+    out = f"{ROOT}/runs/figures/2d_jigsaw/time_curves_{model}.png"
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     fig.savefig(out, dpi=125)
     print("saved", out)
     print("\n".join(summary))
