@@ -52,7 +52,7 @@ def command(job, a, out, key=None):
         cmd += ["--comms", job.comms]
     if a.scripted:
         return cmd + ["--scripted", "oracle"]
-    return cmd + ["--model", MODELS[job.tag][0]] + (["--key", str(key)] if key else [])
+    return cmd + ["--model", a.model_id or MODELS[job.tag][0]] + (["--key", str(key)] if key else [])
 
 
 def summary_of(d):
@@ -268,6 +268,7 @@ def main():
     ap.add_argument("--budget", type=float, default=5000.0, help="USD a model: the hard stop")
     ap.add_argument("--max-agents", type=int, default=200, help="agents playing at once, over all runs")
     ap.add_argument("--max-runs", type=int, default=25, help="runs going at once")
+    ap.add_argument("--model-id", default="", help="another id for the model, such as its us. route when global. has hit its daily limit")
     ap.add_argument("--keys", default="", help="which of the provider's keys in .env to use, such as 2,3,4 (default: all)")
     ap.add_argument("--out", default=str(ROOT / "runs" / "heavy"))
     ap.add_argument("--code", default=str(ROOT / "runs" / "code" / "heavy_v1"), help="the frozen code real runs use")
