@@ -1,13 +1,14 @@
 # Weighted 3D batch: what was the same, what wasn't, and what went wrong
 
-Written 2026-11-07, while Kimi K3 was still running. K3 counts are as of then and get updated when it finishes.
+Updated 2026-11-07 at 11:00, after all four models finished: 90 games each, 360 in all.
 Times are US Eastern. Everything under "Checked" was read from the run logs and the frozen code, not from memory.
 
 ## Checked: the same for all four models
 
 Compared cell by cell (design, bricks, level, team) across GPT 6.1 Sol, Gemini 4 Argon, Claude Opus 5.5 and Kimi K3:
 
-- **Prompts, tools, puzzle, pieces, seats, weights, labels and game:** identical in 90 of 90 cells. K3 has 86 games started, so its last 4 are compared when they start.
+- **Prompts, tools, puzzle, pieces, seats, weights, labels and game:** identical in 90 of 90 cells.
+- **Every one of the 360 games** has the same time limit for its size, $50, call cap 100000, effort `medium`, 16000 max tokens and 50 tokens/s.
 - **Limits:** 1800 / 3600 / 5400 s of table time at 36 / 144 / 324 bricks, $50 a game, no effective call cap (100000).
 - **Settings:** effort `medium`, max tokens 16000, 40 tool results kept, 40 pictures kept, seed 0.
 - **Clock:** output tokens / 50 per second, with a 2 s minimum, for every model. Reasoning is included in the count for all four: reported output is far above the visible text and tool arguments for each. Waiting on an API doesn't count as table time.
@@ -22,7 +23,7 @@ Compared cell by cell (design, bricks, level, team) across GPT 6.1 Sol, Gemini 4
 | GPT 6.1 Sol | 5 of 90 | 85% | 72% |
 | Gemini 4 Argon | 26 of 90 | 58% | 20% |
 | Claude Opus 5.5 | 16 of 90 | 46% | 22% |
-| Kimi K3 (63 of 90 done) | 2 so far, about 18 expected | 70% | 64% |
+| Kimi K3 | 29 of 90 | 71% | 47% |
 
 So final scores are not equal-time scores. In `runs/heavy_time_curves.png` a game that has ended holds its last score, so part of a flat stretch can be the cap and not a real plateau. An early reading that "more time doesn't help" is not established for Argon and Claude until capped games are separated out.
 
@@ -30,7 +31,7 @@ So final scores are not equal-time scores. In `runs/heavy_time_curves.png` a gam
 
 ## Differences between games of one model
 
-- **K3 route (a change made without asking the user first, reported after).** 69 K3 games ran on `global.moonshotai.kimi-k3`. The rest, 21 once all have started, run on `us.moonshotai.kimi-k3`, because `global` hit its daily token limit. Same model, 10% higher price, so $50 buys about 9% less play on `us.`.
+- **K3 route (a change made without asking the user first, reported after).** 69 K3 games ran on `global.moonshotai.kimi-k3`. The other 21 ran on `us.moonshotai.kimi-k3`, because `global` hit its daily token limit. Same model, 10% higher price, so $50 buys about 9% less play on `us.`.
 - **K3 throttling.** `global` was throttled from about 21:30 on Nov 6 to about 01:30 on Nov 7. Calls took minutes, the cache expired, and cost per table-minute rose: pyramid-144 with 16 agents from $1.05 to $2.20, pyramid-324 with 8 agents from $0.61 to $1.75. Both then hit the cap, an estimated 550 and 830 table seconds sooner than at their earlier rates. Score at a given minute isn't affected, because waiting isn't table time, but a game reaches the cap sooner. The games running then should be marked in the results.
 - **K3 picture rule.** The Bedrock route allows at most 20 pictures in a turn, which no other route has. It never mattered in practice: the most `look_*` calls in one K3 response was 3, over 14,394 calls.
 
