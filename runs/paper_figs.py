@@ -401,7 +401,7 @@ def fig_progress():
     jig = d["jig"]
     teams = [1, 2, 4, 8, 16, 32]
     ramp = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c", "#08306b"]
-    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.7), sharey=True, gridspec_kw={"wspace": 0.12})
+    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.55), sharey=True, gridspec_kw={"wspace": 0.12})
     for a, m in zip(axs, ("gpt", "claude", "argon")):
         for n, col in zip(teams, ramp):
             if (m, 18, n) not in jig:
@@ -516,7 +516,7 @@ def fig_gallery():
             rend.append(pad(white(draw_scene(m.studs, m.bricks, m.poses, m.colors, "front", m.layers, 1200)), 1.25))
     finally:
         ImageDraw.ImageDraw.text = text
-    fig = plt.figure(figsize=(TEXTW, 2.7))
+    fig = plt.figure(figsize=(TEXTW, 2.55))
     gs = fig.add_gridspec(2, 10, height_ratios=[1, 0.82], hspace=0.22, wspace=0.20, left=0.0, right=1.0, top=0.99, bottom=0.05)
     off = {0: 0, 1: 5 - len(designs)}  # half-slot offset that centres a shorter bottom row
     for row, ims, names, border in ((0, pimgs, [n for _, n in pics], True), (1, rend, [d.capitalize() for d in designs], False)):
