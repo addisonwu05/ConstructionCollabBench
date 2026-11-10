@@ -506,10 +506,16 @@ def fig_gallery():
     pimgs = [make_image(src, 800, 800, 0).convert("RGB") for src, _ in pics]
     designs = [x for x in ("pyramid", "tower", "castle", "forest", "village") if x not in DROP_DESIGNS]
     rend = []
-    for dsg in designs:
-        run = next(ROOT.glob(f"runs/plain/gpt/*/runs/*bricks-{dsg}-324_s0*"))
-        m = Model.from_json(json.loads((Path(os.path.realpath(run)) / "model.json").read_text()))
-        rend.append(pad(white(draw_scene(m.studs, m.bricks, m.poses, m.colors, "front", m.layers, 1200)), 1.25))
+    from PIL import ImageDraw
+    text = ImageDraw.ImageDraw.text
+    ImageDraw.ImageDraw.text = lambda self, *a, **k: None  # no plate letters, numbers or "front" in the figure
+    try:
+        for dsg in designs:
+            run = next(ROOT.glob(f"runs/plain/gpt/*/runs/*bricks-{dsg}-324_s0*"))
+            m = Model.from_json(json.loads((Path(os.path.realpath(run)) / "model.json").read_text()))
+            rend.append(pad(white(draw_scene(m.studs, m.bricks, m.poses, m.colors, "front", m.layers, 1200)), 1.25))
+    finally:
+        ImageDraw.ImageDraw.text = text
     fig = plt.figure(figsize=(TEXTW, 2.7))
     gs = fig.add_gridspec(2, 10, height_ratios=[1, 0.82], hspace=0.22, wspace=0.20, left=0.0, right=1.0, top=0.99, bottom=0.05)
     off = {0: 0, 1: 5 - len(designs)}  # half-slot offset that centres a shorter bottom row
