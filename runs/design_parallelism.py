@@ -4,6 +4,8 @@ speedup from 4 to 16 agents (2026-11-10). A brick depends on every brick directl
   work/span        bricks / critical path: average number of bricks that could go on at once
   sites/layer      separate (4-connected) groups of studs per layer, averaged over layers: places to work apart
   ideal 16 vs 4    T(4)/T(16) for an ideal list schedule, one brick per agent per step, respecting support only
+  workface         length of each layer's outline (stud edges between a filled and an empty stud), averaged over
+                   layers: in bricklaying, how many masons can work at once is set by the length of wall they can work along
 usage: python3 runs/design_parallelism.py  -> runs/figures/design_parallelism.json
 """
 import json, glob, sys, pickle
@@ -76,7 +78,8 @@ def structure(m):
                 pick.append(b)
             done |= set(pick); left -= set(pick); t += 1
         return t
-    return dict(bricks=len(m.bricks), layers=span, work_span=len(m.bricks) / span, sites=float(np.mean(comps)),
+    workface = float(np.mean([sum((x + dx, y + dy) not in pts for x, y in pts for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))) for pts in by_z.values()]))
+    return dict(workface=workface, bricks=len(m.bricks), layers=span, work_span=len(m.bricks) / span, sites=float(np.mean(comps)),
                 studs_layer=len(cells) / len(by_z), ideal=T(4) / T(16), spaced=T(4, True) / T(16, True),
                 spaced_par=len(m.bricks) / T(10 ** 6, True))
 
@@ -111,7 +114,7 @@ if __name__ == "__main__":
         wm = [M[("weighted", dsg, s)] for s in SIZES if M[("weighted", dsg, s)]]
         print(f"  {dsg:8} work/span {np.mean([x['work_span'] for x in g]):5.1f}  sites {np.mean([x['sites'] for x in g]):5.2f}  spaced_par {np.mean([x['spaced_par'] for x in g]):5.2f}  | plain {np.mean(pm):.2f}  weighted {np.mean(wm):.2f}")
     from scipy.stats import spearmanr
-    for key in ("work_span", "spaced_par", "sites", "studs_layer", "ideal", "spaced", "layers"):
+    for key in ("workface", "work_span", "spaced_par", "sites", "studs_layer", "ideal", "spaced", "layers"):
         for task in ("plain", "weighted"):
             xs = [(S[k][key], M[(task,) + k]) for k in S if M[(task,) + k]]
             r = spearmanr([a for a, _ in xs], [b for _, b in xs])

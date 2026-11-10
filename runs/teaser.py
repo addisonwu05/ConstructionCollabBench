@@ -189,37 +189,46 @@ def design_speedups():
 
 
 def design_svg(sp, W=634, H=204):
-    """Plain 3D: measured speedup from 4 to 16 agents against a property of the design alone, the average number of
-    bricks that can be placed at once: total bricks over the fewest rounds that build the design when a brick needs
-    the bricks beneath it and bricks placed in the same round may not touch (critical-path parallelism with a
-    workspace rule; runs/design_parallelism.py, mean over sizes). Dots are designs, labelled with their images."""
+    """Speedup from 4 to 16 agents for each 3D design against its workface: the length of each layer's outline, in
+    studs, averaged over layers and sizes (runs/design_parallelism.py). In bricklaying, how many masons can work at
+    once is set by the length of wall they can work along. Filled dots: plain 3D; hollow: weighted 3D. Log x axis."""
+    import math
     par = json.loads((ROOT / "runs/figures/design_parallelism.json").read_text())
-    ideal = {d: float(np.mean([par[f"{d}|{s}"]["spaced_par"] for s in (36, 144, 324)])) for d in DESIGNS}
+    wf = {d: float(np.mean([par[f"{d}|{s}"]["workface"] for s in (36, 144, 324)])) for d in DESIGNS}
     m = dict(l=210, r=24, t=12, b=46)
     pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
-    x0, x1, y0, y1 = 2.0, 10.0, 0.4, 2.0
-    X = lambda v: m["l"] + pw * (v - x0) / (x1 - x0)
+    x0, x1, y0, y1 = 16, 100, 0.4, 2.5
+    X = lambda v: m["l"] + pw * (math.log(v) - math.log(x0)) / (math.log(x1) - math.log(x0))
     Y = lambda v: m["t"] + ph - ph * (v - y0) / (y1 - y0)
     s = [f'<svg width="{W}" height="{H}" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">']
     for k, line in enumerate(("Speedup from", "4 to 16 agents", "in 3D")):
         s.append(f'<text x="0" y="{m["t"] + ph / 2 - 16 + 22 * k:.1f}" font-size="19" text-anchor="start">{line}</text>')
     s.append(f'<line x1="{m["l"]}" y1="{m["t"]}" x2="{m["l"]}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
     s.append(f'<line x1="{m["l"]}" y1="{m["t"] + ph}" x2="{m["l"] + pw}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
-    for v in (0.5, 1.0, 1.5, 2.0):
+    for v in (0.5, 1.0, 1.5, 2.0, 2.5):
         s.append(f'<line x1="{m["l"] - 5}" y1="{Y(v):.1f}" x2="{m["l"]}" y2="{Y(v):.1f}" stroke="#000"/>')
         s.append(f'<text x="{m["l"] - 9}" y="{Y(v) + 6:.1f}" font-size="17" text-anchor="end">{v:g}&#215;</text>')
-    for v in (2, 4, 6, 8, 10):
+    for v in (20, 40, 80):
         s.append(f'<line x1="{X(v):.1f}" y1="{m["t"] + ph}" x2="{X(v):.1f}" y2="{m["t"] + ph + 5}" stroke="#000"/>')
         s.append(f'<text x="{X(v):.1f}" y="{m["t"] + ph + 22}" font-size="17" text-anchor="middle">{v}</text>')
-    s.append(f'<text x="{m["l"] + pw / 2:.1f}" y="{H - 4}" font-size="18" text-anchor="middle">Bricks that can be placed at once</text>')
+    s.append(f'<text x="{m["l"] + pw / 2:.1f}" y="{H - 4}" font-size="18" text-anchor="middle">Workface per layer (studs of edge)</text>')
     s.append(f'<line x1="{m["l"]}" y1="{Y(1):.1f}" x2="{m["l"] + pw}" y2="{Y(1):.1f}" stroke="#000" stroke-width="1.4" stroke-dasharray="6 4"/>')
     s.append(f'<text x="{m["l"] + pw - 2}" y="{Y(1) + 20:.1f}" font-size="16" text-anchor="end">No gain</text>')
-    lab = {"tower": (12, 6, "start"), "pyramid": (12, 6, "start"), "castle": (-12, 6, "end"), "village": (12, 6, "start")}
-    for dsg in DESIGNS:
-        x, y = X(ideal[dsg]), Y(sp[dsg][0])
-        dx, dy, anchor = lab[dsg]
-        s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="7" fill="#222"/>')
-        s.append(f'<text x="{x + dx:.1f}" y="{y + dy:.1f}" font-size="18" text-anchor="{anchor}">{dsg.capitalize()}</text>')
+    order = sorted(DESIGNS, key=lambda d: wf[d])
+    for k, style in ((1, 'fill="#fff" stroke="#222" stroke-width="2.4"'), (0, 'fill="#222"')):
+        path = " ".join(f'{"M" if i == 0 else "L"}{X(wf[d]):.1f},{Y(sp[d][k]):.1f}' for i, d in enumerate(order))
+        dash = ' stroke-dasharray="4 3"' if k else ""
+        s.append(f'<path d="{path}" fill="none" stroke="#222" stroke-width="1.6"{dash}/>')
+        for d in order:
+            s.append(f'<circle cx="{X(wf[d]):.1f}" cy="{Y(sp[d][k]):.1f}" r="6.5" {style}/>')
+    for d in order:  # name beside each plain dot, clear of the lines
+        if d == "tower":
+            s.append(f'<text x="{X(wf[d]) + 12:.1f}" y="{Y(sp[d][0]) + 6:.1f}" font-size="17" text-anchor="start">Tower</text>')
+        else:
+            s.append(f'<text x="{X(wf[d]):.1f}" y="{Y(sp[d][0]) - 13:.1f}" font-size="17" text-anchor="middle">{d.capitalize()}</text>')
+    lx, ly = m["l"] + 16, m["t"] + 12
+    s.append(f'<circle cx="{lx}" cy="{ly}" r="6" fill="#222"/><text x="{lx + 12}" y="{ly + 6}" font-size="17">Plain</text>')
+    s.append(f'<circle cx="{lx + 80}" cy="{ly}" r="6" fill="#fff" stroke="#222" stroke-width="2.4"/><text x="{lx + 92}" y="{ly + 6}" font-size="17">Weighted</text>')
     s.append("</svg>")
     return "\n".join(s)
 
