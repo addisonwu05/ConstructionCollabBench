@@ -92,6 +92,17 @@ def at(snaps, t):
 
 def assets():
     IMG.mkdir(parents=True, exist_ok=True)
+    from PIL import ImageDraw
+    text = ImageDraw.ImageDraw.text
+    ImageDraw.ImageDraw.text = lambda self, *a, **k: None  # no plate letters, numbers or "front" on the 3D pictures
+    try:
+        _assets()
+    finally:
+        ImageDraw.ImageDraw.text = text
+
+
+def _assets():
+    IMG.mkdir(parents=True, exist_ok=True)
     # 2D: a 36-piece landscape jigsaw, half assembled, piece outlines visible
     pz = Puzzle.generate("landscape", rows=6, cols=6, cell=260, seed=0, knobs="subtle")
     placed = {rc: (pid, 0) for rc, pid in pz.home_piece.items() if rc[0] in (0, 5) or rc[1] == 0 or (rc[0] <= 2 and rc[1] <= 3)}

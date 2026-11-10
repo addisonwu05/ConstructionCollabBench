@@ -502,9 +502,9 @@ def fig_gallery():
             nw = int(h * aspect); out = Image.new("RGB", (nw, h), (255, 255, 255)); out.paste(im, ((nw - w) // 2, 0))
         return out
 
-    pics = [("landscape", "Landscape"), ("abstract", "Abstract"), ("tokyo", "City photo"), ("camo", "Camouflage"), ("splats", "Splats")]
+    pics = [("tokyo", "City photo"), ("abstract", "Abstract"), ("landscape", "Landscape"), ("splats", "Splats"), ("camo", "Camouflage")]  # most to least colour entropy
     pimgs = [make_image(src, 800, 800, 0).convert("RGB") for src, _ in pics]
-    designs = [x for x in ("pyramid", "tower", "castle", "forest", "village") if x not in DROP_DESIGNS]
+    designs = [x for x in ("village", "castle", "pyramid", "tower") if x not in DROP_DESIGNS]  # most to least parallelizable (perimeter per layer)
     rend = []
     from PIL import ImageDraw
     text = ImageDraw.ImageDraw.text
