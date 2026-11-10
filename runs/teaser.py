@@ -197,7 +197,7 @@ def design_svg(sp, W=634, H=204):
     wf = {d: float(np.mean([par[f"{d}|{s}"]["workface"] for s in (36, 144, 324)])) for d in DESIGNS}
     m = dict(l=210, r=24, t=12, b=46)
     pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
-    x0, x1, y0, y1 = 16, 100, 0.4, 2.0
+    x0, x1, y0, y1 = 16, 100, 0.4, 1.7
     X = lambda v: m["l"] + pw * (math.log(v) - math.log(x0)) / (math.log(x1) - math.log(x0))
     Y = lambda v: m["t"] + ph - ph * (v - y0) / (y1 - y0)
     s = [f'<svg width="{W}" height="{H}" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">']
@@ -205,7 +205,7 @@ def design_svg(sp, W=634, H=204):
         s.append(f'<text x="0" y="{m["t"] + ph / 2 - 16 + 22 * k:.1f}" font-size="19" text-anchor="start">{line}</text>')
     s.append(f'<line x1="{m["l"]}" y1="{m["t"]}" x2="{m["l"]}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
     s.append(f'<line x1="{m["l"]}" y1="{m["t"] + ph}" x2="{m["l"] + pw}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
-    for v in (0.5, 1.0, 1.5, 2.0):
+    for v in (0.5, 1.0, 1.5):
         s.append(f'<line x1="{m["l"] - 5}" y1="{Y(v):.1f}" x2="{m["l"]}" y2="{Y(v):.1f}" stroke="#000"/>')
         s.append(f'<text x="{m["l"] - 9}" y="{Y(v) + 6:.1f}" font-size="17" text-anchor="end">{v:g}&#215;</text>')
     for v in (20, 40, 80):
