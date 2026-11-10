@@ -164,7 +164,44 @@ def doubling_svg(dbl, W=1080, H=118):
     return "\n".join(s)
 
 
-def chart_svg(sp, W=420, H=282):
+def cost_chain():
+    """Typical speed and cost of reaching 50% correctness relative to one agent, averaged over models and puzzle
+    sizes (chained median doublings; runs/team_cost.py)."""
+    c = json.loads((ROOT / "runs/figures/team_cost.json").read_text())["chain"]
+    return list(zip(c["teams"], c["speed"], c["cost"]))
+
+
+def cost_svg(chain, W=634, H=176):
+    """Speed and cost relative to one agent, by team size: two lines on one log axis (both are multiples of one agent)."""
+    import math
+    m = dict(l=52, r=122, t=36, b=46)
+    pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
+    X = lambda n: m["l"] + pw * math.log2(n) / 5
+    Y = lambda v: m["t"] + ph - ph * math.log2(v) / 3
+    s = [f'<svg width="{W}" height="{H}" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">']
+    s.append(f'<line x1="{m["l"]}" y1="{m["t"] + ph}" x2="{m["l"] + pw}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
+    s.append(f'<line x1="{m["l"]}" y1="{m["t"]}" x2="{m["l"]}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
+    for n in (1, 2, 4, 8, 16, 32):
+        s.append(f'<line x1="{X(n):.1f}" y1="{m["t"] + ph}" x2="{X(n):.1f}" y2="{m["t"] + ph + 5}" stroke="#000"/>')
+        s.append(f'<text x="{X(n):.1f}" y="{m["t"] + ph + 22}" font-size="17" text-anchor="middle">{n}</text>')
+    for v in (1, 2, 4, 8):
+        s.append(f'<line x1="{m["l"] - 5}" y1="{Y(v):.1f}" x2="{m["l"]}" y2="{Y(v):.1f}" stroke="#000"/>')
+        s.append(f'<text x="{m["l"] - 9}" y="{Y(v) + 6:.1f}" font-size="17" text-anchor="end">{v}&#215;</text>')
+    s.append(f'<text x="{m["l"] + pw / 2:.1f}" y="{H - 4}" font-size="18" text-anchor="middle">Team size (agents)</text>')
+    s.append(f'<text x="{m["l"] - 44}" y="18" font-size="18" text-anchor="start">Speed and cost to reach 50% correctness, relative to one agent</text>')
+    for key, col, name, dy in ((1, "#222222", "Speed", 22), (2, "#C44E52", "Cost", -6)):
+        pts = [(n, row[key]) for n, *_ in chain for row in [next(r for r in chain if r[0] == n)]]
+        path = " ".join(f'{"M" if i == 0 else "L"}{X(n):.1f},{Y(v):.1f}' for i, (n, v) in enumerate(pts))
+        s.append(f'<path d="{path}" fill="none" stroke="{col}" stroke-width="3"/>')
+        for n, v in pts:
+            s.append(f'<circle cx="{X(n):.1f}" cy="{Y(v):.1f}" r="4" fill="{col}"/>')
+        n, v = pts[-1]
+        s.append(f'<text x="{X(n) + 12:.1f}" y="{Y(v) + dy:.1f}" font-size="18" font-weight="700" fill="{col}">{name} {v:.1f}&#215;</text>')
+    s.append("</svg>")
+    return "\n".join(s)
+
+
+def chart_svg(sp, W=420, H=400):
     import math
     m = dict(l=58, r=46, t=14, b=46)
     pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
@@ -220,6 +257,7 @@ def page(sp, dbl):
   body {{ background: #fff; font-family: Arial, Helvetica, sans-serif; color: #000; font-size: 19px; line-height: 1.2; }}
   #fig {{ width: 1100px; background: #fff; padding: 4px 10px; }}
   .top {{ display: grid; grid-template-columns: 1fr 420px; column-gap: 26px; align-items: start; }}
+  .left .cost {{ margin-top: 14px; }}
   .examples {{ display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; }}
   .ex .pic {{ height: 172px; display: flex; align-items: center; justify-content: center; }}
   .ex .pic img {{ max-height: 100%; max-width: 100%; display: block; }}
@@ -245,8 +283,7 @@ def page(sp, dbl):
   .legend {{ display: flex; justify-content: center; gap: 24px; font-size: 17px; margin-top: 8px; }}
   .legend span {{ display: inline-flex; align-items: center; gap: 6px; }}
 </style></head><body><div id="fig">
-  <section class="top"><div class="examples">{tiles}</div><div class="chart">{chart_svg(sp)}</div></section>
-  <section class="dbl">{doubling_svg(dbl)}</section>
+  <section class="top"><div class="left"><div class="examples">{tiles}</div><div class="cost">{cost_svg(cost_chain())}</div></div><div class="chart">{chart_svg(sp)}</div></section>
 
 </div>
 <script>
