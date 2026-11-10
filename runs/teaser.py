@@ -197,15 +197,15 @@ def design_svg(sp, W=634, H=204):
     wf = {d: float(np.mean([par[f"{d}|{s}"]["workface"] for s in (36, 144, 324)])) for d in DESIGNS}
     m = dict(l=210, r=24, t=12, b=46)
     pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
-    x0, x1, y0, y1 = 16, 100, 0.4, 2.5
+    x0, x1, y0, y1 = 16, 100, 0.4, 2.0
     X = lambda v: m["l"] + pw * (math.log(v) - math.log(x0)) / (math.log(x1) - math.log(x0))
     Y = lambda v: m["t"] + ph - ph * (v - y0) / (y1 - y0)
     s = [f'<svg width="{W}" height="{H}" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">']
-    for k, line in enumerate(("Speedup from", "4 to 16 agents", "in 3D")):
+    for k, line in enumerate(("Speedup from", "4 to 16 agents", "in plain 3D")):
         s.append(f'<text x="0" y="{m["t"] + ph / 2 - 16 + 22 * k:.1f}" font-size="19" text-anchor="start">{line}</text>')
     s.append(f'<line x1="{m["l"]}" y1="{m["t"]}" x2="{m["l"]}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
     s.append(f'<line x1="{m["l"]}" y1="{m["t"] + ph}" x2="{m["l"] + pw}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
-    for v in (0.5, 1.0, 1.5, 2.0, 2.5):
+    for v in (0.5, 1.0, 1.5, 2.0):
         s.append(f'<line x1="{m["l"] - 5}" y1="{Y(v):.1f}" x2="{m["l"]}" y2="{Y(v):.1f}" stroke="#000"/>')
         s.append(f'<text x="{m["l"] - 9}" y="{Y(v) + 6:.1f}" font-size="17" text-anchor="end">{v:g}&#215;</text>')
     for v in (20, 40, 80):
@@ -214,21 +214,11 @@ def design_svg(sp, W=634, H=204):
     s.append(f'<text x="{m["l"] + pw / 2:.1f}" y="{H - 4}" font-size="18" text-anchor="middle">Workface per layer (studs of edge)</text>')
     s.append(f'<line x1="{m["l"]}" y1="{Y(1):.1f}" x2="{m["l"] + pw}" y2="{Y(1):.1f}" stroke="#000" stroke-width="1.4" stroke-dasharray="6 4"/>')
     s.append(f'<text x="{m["l"] + pw - 2}" y="{Y(1) + 20:.1f}" font-size="16" text-anchor="end">No gain</text>')
-    order = sorted(DESIGNS, key=lambda d: wf[d])
-    for k, style in ((1, 'fill="#fff" stroke="#222" stroke-width="2.4"'), (0, 'fill="#222"')):
-        path = " ".join(f'{"M" if i == 0 else "L"}{X(wf[d]):.1f},{Y(sp[d][k]):.1f}' for i, d in enumerate(order))
-        dash = ' stroke-dasharray="4 3"' if k else ""
-        s.append(f'<path d="{path}" fill="none" stroke="#222" stroke-width="1.6"{dash}/>')
-        for d in order:
-            s.append(f'<circle cx="{X(wf[d]):.1f}" cy="{Y(sp[d][k]):.1f}" r="6.5" {style}/>')
-    for d in order:  # name beside each plain dot, clear of the lines
-        if d == "tower":
-            s.append(f'<text x="{X(wf[d]) + 12:.1f}" y="{Y(sp[d][0]) + 6:.1f}" font-size="17" text-anchor="start">Tower</text>')
-        else:
-            s.append(f'<text x="{X(wf[d]):.1f}" y="{Y(sp[d][0]) - 13:.1f}" font-size="17" text-anchor="middle">{d.capitalize()}</text>')
-    lx, ly = m["l"] + 16, m["t"] + 12
-    s.append(f'<circle cx="{lx}" cy="{ly}" r="6" fill="#222"/><text x="{lx + 12}" y="{ly + 6}" font-size="17">Plain</text>')
-    s.append(f'<circle cx="{lx + 80}" cy="{ly}" r="6" fill="#fff" stroke="#222" stroke-width="2.4"/><text x="{lx + 92}" y="{ly + 6}" font-size="17">Weighted</text>')
+    order = sorted(DESIGNS, key=lambda d: wf[d])  # plain 3D only
+    path = " ".join(f'{"M" if i == 0 else "L"}{X(wf[d]):.1f},{Y(sp[d][0]):.1f}' for i, d in enumerate(order))
+    s.append(f'<path d="{path}" fill="none" stroke="#222" stroke-width="1.6"/>')
+    for d in order:
+        s.append(f'<circle cx="{X(wf[d]):.1f}" cy="{Y(sp[d][0]):.1f}" r="6.5" fill="#222"/>')
     s.append("</svg>")
     return "\n".join(s)
 
