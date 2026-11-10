@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "runs/code/heavy_v1"))
 from ccb.bricks import Model, footprint  # noqa: E402  (Model and footprint are the same in runs/code/bricks_head)
 
 CACHE = ROOT / "runs/figures/brick_curves.pkl"
-MODEL_OF = {"claude-opus-5-5": "claude", "gemini-4-argon": "argon", "gpt-6.1-sol": "gpt",
+MODEL_OF = {"claude-opus-5-5": "claude", "gemini-4-argon": "argon", "gemini/gemini-4-argon": "argon", "gpt-6.1-sol": "gpt",
             "global.moonshotai.kimi-k3": "kimi", "us.moonshotai.kimi-k3": "kimi"}
 
 

@@ -1,0 +1,650 @@
+"""Figures for the paper (paper/figs/*.pdf), following the lab figure guide: vector PDF, Arial at about caption size,
+round ticks, sharp bars, faint dashed grids, tight crop. Curves are cached in runs/figures/paper_cache.pkl.
+
+usage: python3 runs/paper_figs.py [fig1 fig2 ...]     (default: all)
+"""
+import csv, glob, json, os, pickle, sys
+from collections import defaultdict
+from multiprocessing import Pool
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+from PIL import Image
+
+ROOT = Path("/Users/addisonwu/Desktop/ConstructionCollabBench")
+sys.path.insert(0, str(ROOT / "runs"))
+from key_numbers import jig_curve, brick_curve, reach, LIMIT2D, LIMIT3D, NAME  # noqa: E402
+
+OUT = ROOT / "paper/figs"
+CACHE = ROOT / "runs/figures/paper_cache.pkl"
+TEXTW, COLW = 6.875, 3.25  # CVPR text and column widths (inches)
+C = {"gpt": "#1b76d2", "claude": "#dc8969", "argon": "#483e8c", "flash": "#8c8c8c", "kimi": "#2e8b57"}
+LABEL = {"gpt": "GPT 6.1 Sol", "claude": "Claude Opus 5.5", "argon": "Gemini 4 Argon", "flash": "Gemini 3.8 Flash", "kimi": "Kimi K3"}
+plt.rcParams.update({"font.family": "Arial", "font.size": 8, "axes.titlesize": 8.5, "axes.labelsize": 8, "xtick.labelsize": 7.5,
+                     "ytick.labelsize": 7.5, "legend.fontsize": 7.5, "axes.linewidth": 0.6, "xtick.major.width": 0.6,
+                     "ytick.major.width": 0.6, "pdf.fonttype": 42, "axes.spines.top": False, "axes.spines.right": False})
+
+
+def grid(ax):
+    """No grid lines in any figure (the user's rule)."""
+    ax.grid(False)
+
+
+TMP = Path("/private/tmp/claude-501/-Users-addisonwu-Desktop-ConstructionCollabBench/04d843fd-087b-4877-91ee-eee3e111922e/scratchpad/figs_tmp")
+
+
+def save(fig, name, **kw):
+    """Write to local scratch first, then copy into the paper (the Desktop is synced and writes can stall)."""
+    import shutil
+    OUT.mkdir(parents=True, exist_ok=True); TMP.mkdir(parents=True, exist_ok=True)
+    fig.savefig(TMP / f"{name}.pdf", bbox_inches="tight", pad_inches=kw.get("pad", 0.02), dpi=kw.get("dpi", 300))
+    plt.close(fig)
+    shutil.copyfile(TMP / f"{name}.pdf", OUT / f"{name}.pdf")
+    print("wrote", OUT / f"{name}.pdf")
+
+
+def cache():
+    if CACHE.exists():
+        return pickle.loads(CACHE.read_bytes())
+    rows = [r for r in csv.DictReader(open(ROOT / "runs/results.csv")) if r["model"] in NAME]
+    jobs = []
+    for m in ("gpt", "claude", "argon", "kimi"):
+        jobs += [("plain", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/plain/{m}/*/runs/*/summary.json"))]
+        jobs += [("weighted", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/heavy/{m}/*/runs/*/summary.json"))]
+    with Pool(6) as pool:
+        jy = pool.map(jig_curve, rows, chunksize=8)
+        bc = pool.map(brick_curve, jobs, chunksize=4)
+    jig = defaultdict(list)
+    for r, y in zip(rows, jy):
+        jig[(NAME[r["model"]], int(r["size"]), int(r["agents"]))].append(y.astype(np.float32))
+    for b, (t, _) in zip(bc, jobs):
+        b["task"] = t
+        b["y"] = b["y"].astype(np.float32)
+    data = {"jig": dict(jig), "jig_rows": [{k: r[k] for k in ("model", "size", "agents", "board", "complete", "table_time_s")} for r in rows], "bricks": bc}
+    CACHE.write_bytes(pickle.dumps(data))
+    return data
+
+
+# ---------------- Figure 1: the game ----------------
+def _tiles_canvas(tiles, size, bg, seed=1, cols=4):
+    """Brick tiles or puzzle pieces laid out loosely on a plain canvas."""
+    W, H = size
+    canvas = Image.new("RGBA", (W, H), bg + (255,))
+    rng = np.random.default_rng(seed)
+    rows = int(np.ceil(len(tiles) / cols))
+    cw, ch = W / cols, H / rows
+    for i, t in enumerate(tiles):
+        r, c = divmod(i, cols)
+        t = t.convert("RGBA")
+        k = min(cw / t.width, ch / t.height) * 0.82
+        t = t.resize((max(1, int(t.width * k)), max(1, int(t.height * k))), Image.LANCZOS)
+        x = int(c * cw + (cw - t.width) / 2 + rng.uniform(-0.06, 0.06) * cw)
+        y = int(r * ch + (ch - t.height) / 2 + rng.uniform(-0.06, 0.06) * ch)
+        canvas.alpha_composite(t, (max(0, x), max(0, y)))
+    return canvas.convert("RGB")
+
+
+def fig1():
+    sys.path.insert(0, str(ROOT / "runs/code/heavy_v1"))
+    from ccb.puzzle import Puzzle
+    from ccb.bricks import Model
+    from ccb.brickdraw import draw_scene, brick_tile, BACKGROUND
+    bg = tuple(BACKGROUND[:3])
+    # 2D: the landscape jigsaw at 36 pieces (6x6), a size the benchmark uses
+    pz = Puzzle.generate("landscape", rows=6, cols=6, cell=220, seed=0, knobs="subtle")
+    goal2 = pz.image.convert("RGB")
+    rng = np.random.default_rng(3)
+    ids = sorted(pz.pieces)
+    pile_ids = list(rng.choice(ids, 12, replace=False))
+    pile2 = _tiles_canvas([pz.piece_image(pid, int(rng.integers(4)), 1.0) for pid in pile_ids], (1200, 900), bg, cols=4)
+    placed = {}
+    for (r, c), pid in pz.home_piece.items():
+        if r in (0, 5) or c == 0 or (r <= 2 and c <= 3):
+            placed[(r, c)] = (pid, 0)
+    build2 = pz.board_image(placed).convert("RGB")
+    # 3D: the 144-brick castle
+    B = ROOT / "runs/heavy/gpt/20261106-004306/runs/20261106-005113_bricks-heavy50-castle-144_s0"
+    import json as _json
+    m = Model.from_json(_json.loads((B / "model.json").read_text()))
+    goal3 = draw_scene(m.studs, m.bricks, m.poses, m.colors, "front", m.layers, 1400)
+    low = {b: p for b, p in m.poses.items() if p.z < 2}
+    build3 = draw_scene(m.studs, m.bricks, low, m.colors, "front", m.layers, 1400)
+    kinds, seen = [], set()
+    for b in sorted(m.bricks, key=lambda b: (-m.bricks[b].w * m.bricks[b].l, b)):
+        k = m.bricks[b]
+        key = (k.w, k.l, k.color)
+        if key not in seen:
+            seen.add(key); kinds.append(brick_tile(k.w, k.l, m.colors[k.color] if isinstance(m.colors, dict) and k.color in m.colors else k.color, 40.0, (2, 6)))
+        if len(kinds) == 12:
+            break
+    pile3 = _tiles_canvas(kinds, (1200, 900), bg, cols=4)
+
+    fig = plt.figure(figsize=(TEXTW, 2.55))
+    gs = fig.add_gridspec(2, 4, width_ratios=[1, 1, 1, 1.18], hspace=0.10, wspace=0.07, left=0.06, right=0.995, top=0.90, bottom=0.02)
+
+    def show(cell, im):
+        ax = fig.add_subplot(cell)
+        ax.imshow(np.asarray(im), interpolation="lanczos")
+        ax.set_xticks([]); ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_visible(True); sp.set_linewidth(0.6); sp.set_color("black")
+        ax.set_aspect("auto")
+        return ax
+
+    def fit(im, aspect):
+        """Pad an image to a common aspect ratio (w/h) on the background colour, centred."""
+        im = im.convert("RGB")
+        w, h = im.size
+        if w / h > aspect:
+            nh = int(w / aspect); out = Image.new("RGB", (w, nh), bg); out.paste(im, (0, (nh - h) // 2))
+        else:
+            nw = int(h * aspect); out = Image.new("RGB", (nw, h), bg); out.paste(im, ((nw - w) // 2, 0))
+        return out
+
+    A = 4 / 3
+    for j, im in enumerate([goal2, pile2, build2]):
+        show(gs[0, j], fit(im, A))
+    for j, im in enumerate([goal3, pile3, build3]):
+        show(gs[1, j], fit(im, A))
+    for j, t in enumerate(["Box picture (the goal)", "On the table", "Build in progress"]):
+        fig.text((gs[0, j].get_position(fig).x0 + gs[0, j].get_position(fig).x1) / 2, 0.925, t, ha="center", va="bottom", fontsize=8)
+    for i, t in enumerate(["2D jigsaw", "3D bricks"]):
+        pos = gs[i, 0].get_position(fig)
+        fig.text(0.035, (pos.y0 + pos.y1) / 2, t, rotation=90, ha="center", va="center", fontsize=8)
+    ax = fig.add_subplot(gs[:, 3])
+    ax.set_xticks([]); ax.set_yticks([])
+    for sp in ax.spines.values():
+        sp.set_visible(True); sp.set_linewidth(0.6); sp.set_color("black")
+    ax.set_facecolor((bg[0] / 255, bg[1] / 255, bg[2] / 255))
+    pos = gs[0, 3].get_position(fig)
+    fig.text((pos.x0 + pos.x1) / 2, 0.925, "Weighted 3D: a team log", ha="center", va="bottom", fontsize=8)
+    lines = [("0:35", "Eli", "Ada and Ben, help me\nfor a minute?"),
+             ("0:37", "Jun", "help(Hana)"),
+             ("0:37", "Eli", "place(brick 1): It won't\nbudge: brick 1 is too\nheavy for you alone."),
+             ("0:39", "Mia", "fine with Hana placing.\nI'll stand by as a lifter."),
+             ("0:40", "Pia", "let one person do the\nplacing at a time, layer by\nlayer (brown base first),\nand others stand by with\n'help' for heavy bricks")]
+    y = 0.955
+    for t, who, what in lines:
+        ax.text(0.04, y, t, transform=ax.transAxes, fontsize=6.7, va="top", ha="left", color="#555555")
+        ax.text(0.20, y, who, transform=ax.transAxes, fontsize=6.7, va="top", ha="left")
+        ax.text(0.34, y, what, transform=ax.transAxes, fontsize=6.7, va="top", ha="left", linespacing=1.2)
+        y -= 0.05 + 0.058 * (what.count("\n") + 1)
+    save(fig, "fig1_game", dpi=600, pad=0.01)
+
+
+# ---------------- Figure 2: headline scaling ----------------
+def fig2():
+    d = cache()
+    jig = d["jig"]
+    t50 = {k: reach(np.mean(v, axis=0), LIMIT2D[k[1]], 0.5) for k, v in jig.items()}
+    teams = [1, 2, 4, 8, 12, 16, 32]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 2.15), gridspec_kw={"width_ratios": [1.15, 1], "wspace": 0.32})
+    # (a) speedup over one agent, 144-piece jigsaw
+    a1.plot([1, 32], [1, 32], ls=(0, (4, 3)), lw=0.9, color="black", label="Perfect scaling")
+    for m in ("gpt", "argon", "claude"):
+        t1 = t50[(m, 12, 1)]
+        ns = [n for n in teams if t50.get((m, 12, n))]
+        a1.plot(ns, [t1 / t50[(m, 12, n)] for n in ns], marker="o", ms=3.2, lw=1.4, color=C[m], label=LABEL[m])
+    a1.set_xscale("log", base=2); a1.set_yscale("log", base=2)
+    a1.set_xticks(teams); a1.set_xticklabels([str(n) for n in teams])
+    a1.set_yticks([1, 2, 4, 8, 16, 32]); a1.set_yticklabels(["1$\\times$", "2$\\times$", "4$\\times$", "8$\\times$", "16$\\times$", "32$\\times$"])
+    a1.set_xlabel("Team size (agents)"); a1.set_ylabel("Speedup over one agent")
+    a1.set_title("(a) Speedup to place half of a 144-piece jigsaw")
+    grid(a1); a1.legend(frameon=False, loc="upper left", handlelength=1.8)
+    # (b) speedup per doubling, all models and sizes 36 to 324
+    dbl = [(1, 2), (2, 4), (4, 8), (8, 16), (16, 32)]
+    pts = []
+    for i, (x, y) in enumerate(dbl):
+        vals = [(m, t50[(m, s, x)] / t50[(m, s, y)]) for m in ("gpt", "claude", "argon") for s in (6, 12, 18)
+                if t50.get((m, s, x)) and t50.get((m, s, y))]
+        pts.append(vals)
+    med = [np.median([v for _, v in vals]) for vals in pts]
+    xs = np.arange(len(dbl))
+    a2.bar(xs, med, width=0.6, color="#483e8c", edgecolor="black", linewidth=0.5, zorder=2)
+    rng = np.random.default_rng(0)
+    for i, vals in enumerate(pts):
+        for m, v in vals:
+            a2.scatter(i + rng.uniform(-0.18, 0.18), v, s=7, color="white", edgecolor=C[m], linewidth=0.8, zorder=3)
+    for i, v in enumerate(med):
+        a2.text(i, 0.86, f"{v:.2f}$\\times$", ha="center", va="bottom", fontsize=7, color="white")
+    a2.axhline(2, ls=(0, (4, 3)), lw=0.9, color="black")
+    a2.text(len(dbl) - 0.55, 2.03, "Perfect (2$\\times$)", ha="right", va="bottom", fontsize=7)
+    a2.set_xticks(xs); a2.set_xticklabels([f"{x}$\\to${y}" for x, y in dbl])
+    a2.set_ylim(0.8, 2.4); a2.set_yticks([1.0, 1.5, 2.0]); a2.set_yticklabels(["1.0$\\times$", "1.5$\\times$", "2.0$\\times$"])
+    a2.set_xlabel("Doubling the team"); a2.set_ylabel("Speedup from doubling")
+    a2.set_title("(b) Speedup per doubling, jigsaws of 36 to 324 pieces")
+    grid(a2)
+    save(fig, "fig2_scaling")
+
+
+FIGS = {"fig1": fig1, "fig2": fig2}
+
+
+
+# ---------------- Table 2: overall results ----------------
+def table2():
+    d = cache()
+    rows = d["jig_rows"]
+    side = {36: 6, 144: 12, 324: 18}
+    out = []
+    for m in ("gpt", "claude", "argon", "kimi"):
+        cells = []
+        for task in ("jigsaw", "plain", "weighted"):
+            for s in (36, 144, 324):
+                if task == "jigsaw":
+                    rs = [r for r in rows if NAME[r["model"]] == m and int(r["size"]) == side[s] and r["agents"] in ("4", "8", "16")]
+                    ys = [y for n in (4, 8, 16) for y in d["jig"].get((m, side[s], n), [])]
+                    if not rs:
+                        cells.append("--"); continue
+                    sol = 100 * np.mean([r["complete"] == "True" for r in rs]); fin = 100 * np.mean([y[-1] for y in ys])
+                else:
+                    g = [b for b in d["bricks"] if b["task"] == task and b["model"] == m and b["size"] == s]
+                    if not g:
+                        cells.append("--"); continue
+                    sol = 100 * np.mean([b["solved"] for b in g]); fin = 100 * np.mean([b["final"] for b in g])
+                cells.append(f"{sol:.0f} / {fin:.0f}")
+        out.append((m, cells))
+    for m, cells in out:
+        print(LABEL[m], "&", " & ".join(cells), "\\\\")
+
+
+# ---------------- Figure 3: scaling and heavy bricks ----------------
+def fig3():
+    d = cache()
+    jig, B = d["jig"], d["bricks"]
+    fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(TEXTW, 1.8), gridspec_kw={"width_ratios": [1, 1.3, 1], "wspace": 0.36})
+    teams = [1, 2, 4, 8, 12, 16, 32]
+    for m in ("gpt", "claude", "argon"):
+        ns = [n for n in teams if (m, 18, n) in jig]
+        a1.plot(ns, [100 * np.mean(jig[(m, 18, n)], axis=0)[-1] for n in ns], marker="o", ms=3, lw=1.3, color=C[m], label=LABEL[m])
+    a1.set_xscale("log", base=2); a1.set_xticks([1, 2, 4, 8, 16, 32]); a1.set_xticklabels(["1", "2", "4", "8", "16", "32"]); a1.minorticks_off()
+    a1.set_ylim(0, 100); a1.set_yticks([0, 25, 50, 75, 100])
+    a1.set_xlabel("Team size (agents)"); a1.set_ylabel("Correct pieces at the end (%)")
+    a1.set_title("(a) 324-piece jigsaw"); grid(a1)
+    a1.legend(frameon=False, loc="lower right", bbox_to_anchor=(1.0, 0.13), fontsize=6.3, handlelength=1.3, borderaxespad=0.1, labelspacing=0.25)
+    # (b) speedup 4 -> 16 agents per design, plain vs weighted (time to 50%, GPT+Claude+Argon pooled, mean over sizes)
+    designs = ["pyramid", "tower", "castle", "forest", "village"]
+    sp = {}
+    for task in ("plain", "weighted"):
+        for dsg in designs:
+            vals = []
+            for s in (36, 144, 324):
+                t = {}
+                for n in (4, 16):
+                    g = [b["y"] for b in B if b["task"] == task and b["model"] in ("gpt", "claude", "argon") and b["design"] == dsg and b["size"] == s and b["team"] == n]
+                    t[n] = reach(np.mean(g, axis=0), LIMIT3D[s], 0.5)
+                if t[4] and t[16]:
+                    vals.append(t[4] / t[16])
+            sp[(task, dsg)] = float(np.mean(vals)) if vals else np.nan
+    xs = np.arange(len(designs)); w = 0.38
+    a2.bar(xs - w / 2, [sp[("plain", x)] for x in designs], w, color="#1b76d2", edgecolor="black", linewidth=0.5, label="Plain 3D", zorder=2)
+    a2.bar(xs + w / 2, [sp[("weighted", x)] for x in designs], w, color="#dc8969", edgecolor="black", linewidth=0.5, label="Weighted 3D", zorder=2)
+    a2.axhline(1, color="black", lw=0.7)
+    a2.set_xticks(xs); a2.set_xticklabels([x.capitalize() for x in designs], fontsize=6.8)
+    a2.set_ylim(0, 2.5); a2.set_yticks([0, 0.5, 1.0, 1.5, 2.0, 2.5]); a2.set_yticklabels(["0", "0.5$\\times$", "1.0$\\times$", "1.5$\\times$", "2.0$\\times$", "2.5$\\times$"])
+    a2.set_ylabel("Speedup, 4 to 16 agents"); a2.set_title("(b) 3D speedup from 4 to 16 agents"); grid(a2)
+    a2.legend(frameon=False, loc="upper left", fontsize=6.5, ncol=2, handlelength=1.2, columnspacing=0.8, borderaxespad=0.1)
+    # (c) progress over the time limit, plain vs weighted (GPT+Claude+Argon, all sizes and teams)
+    for task, col, lab in (("plain", "#1b76d2", "Plain 3D"), ("weighted", "#dc8969", "Weighted 3D")):
+        g = [b["y"] for b in B if b["task"] == task and b["model"] in ("gpt", "claude", "argon")]
+        y = 100 * np.mean(g, axis=0)
+        a3.plot(np.linspace(0, 100, len(y)), y, color=col, lw=1.5, label=lab)
+    a3.set_xlim(0, 100); a3.set_ylim(0, 100); a3.set_xticks([0, 25, 50, 75, 100]); a3.set_yticks([0, 25, 50, 75, 100])
+    a3.set_xlabel("Time (% of the limit)"); a3.set_ylabel("Correct studs (%)")
+    a3.set_title("(c) 3D progress over time"); grid(a3)
+    a3.legend(frameon=False, loc="lower right", fontsize=6.5, handlelength=1.4)
+    save(fig, "fig3_scaling3d")
+    print({k: round(v, 2) for k, v in sp.items()})
+
+
+FIGS.update({"table2": table2, "fig3": fig3})
+
+
+# ---------------- Figure 4: talk and model habits ----------------
+TASKC = {"jigsaw": "#483e8c", "plain": "#1b76d2", "weighted": "#dc8969"}
+TASKL = {"jigsaw": "2D jigsaw", "plain": "Plain 3D", "weighted": "Weighted 3D"}
+
+
+def fig4():
+    import json as _json
+    D = _json.loads((ROOT / "runs/behavior/page_data.json").read_text())
+    rows = list(csv.DictReader(open(ROOT / "runs/behavior/games.csv")))
+    wpm = {}
+    for t in ("jigsaw", "plain", "weighted"):
+        w = m_ = 0.0
+        for r in rows:
+            if r["task"] != t or r["model"] == "kimi":
+                continue
+            am = float(r["minutes"]) * int(r["team"])
+            w += float(r["words_per_agent_min"]) * am; m_ += float(r["msgs_per_agent_min"]) * am
+        wpm[t] = w / m_
+    fig, axs = plt.subplots(1, 4, figsize=(TEXTW, 1.65), gridspec_kw={"width_ratios": [0.85, 1.05, 1.3, 1.3], "wspace": 0.5})
+    a = axs[0]
+    ts = ["jigsaw", "plain", "weighted"]
+    a.bar(range(3), [wpm[t] for t in ts], 0.62, color=[TASKC[t] for t in ts], edgecolor="black", linewidth=0.5)
+    for i, t in enumerate(ts):
+        a.text(i, wpm[t] + 0.8, f"{wpm[t]:.0f}", ha="center", va="bottom", fontsize=7)
+    a.set_xticks(range(3)); a.set_xticklabels(["2D", "Plain\n3D", "Weighted\n3D"], fontsize=6.0)
+    a.set_ylim(0, 40); a.set_yticks([0, 10, 20, 30, 40]); a.set_title("(a) Words per message", fontsize=8)
+    a = axs[1]
+    ms = ["gpt", "claude", "argon", "kimi"]
+    v = [D["standby"][m] for m in ms]
+    a.bar(range(4), v, 0.62, color="#5b5b5b", edgecolor="black", linewidth=0.5)
+    for i, x in enumerate(v):
+        a.text(i, x + 1, f"{x:.0f}", ha="center", va="bottom", fontsize=7)
+    a.set_xticks(range(4)); a.set_xticklabels(["GPT", "Claude", "Argon", "Kimi"], fontsize=6.0)
+    a.set_ylim(0, 60); a.set_yticks([0, 20, 40, 60]); a.set_title("(b) Time helping (%)", fontsize=8)
+    for a, key, title, ylim, ticks in ((axs[2], "notes", "(c) Notes per run", 14, [0, 5, 10]),
+                                      (axs[3], "answered", "(d) Questions answered (%)", 100, [0, 50, 100])):
+        w = 0.26
+        for j, t in enumerate(ts):
+            xs = [i + (j - 1) * w for i in range(4)]
+            vals = [D[key][m][t] if D[key][m].get(t) is not None else np.nan for m in ms]
+            a.bar(xs, vals, w, color=TASKC[t], edgecolor="black", linewidth=0.4, label=TASKL[t])
+        a.set_xticks(range(4)); a.set_xticklabels(["GPT", "Claude", "Argon", "Kimi"], fontsize=6.3)
+        a.set_ylim(0, ylim); a.set_yticks(ticks); a.set_title(title, fontsize=8)
+    axs[3].legend(frameon=False, fontsize=6.3, loc="upper right", bbox_to_anchor=(1.02, 1.04), handlelength=1.0, labelspacing=0.2)
+    save(fig, "fig4_behavior")
+
+
+# ---------------- Figure 5: what teams say ----------------
+def fig5():
+    import textwrap
+    boxes = [
+        ("#e3eefa", "Stopping with time left", "Plain 3D, Claude Opus 5.5, 144 bricks, 16 agents; the run ended 69% correct",
+         [("18:59", "Pia", "agreed, I compared the front view with the box too and see no visible difference. Call it done.")]),
+        ("#efe9f6", "Several agents claiming the same work", "Plain 3D, Claude Opus 5.5, 324 bricks, 16 agents",
+         [("4:27", "Mia", "Back wall now has 5 people claiming it. Oona is already fixing it, so: Oona only. Fay, Hana, Gus, Ned and I stay off.")]),
+        ("#f8ebe5", "Stating the rule, then lifting alone again", "Weighted 3D, Gemini 4 Argon, 144 bricks, 4 agents",
+         [("0:53", "Ben", "place(brick 4): too heavy for you alone"),
+          ("1:19", "Ben", "Bricks over 4 studs (like 2 and 4) need two people!"),
+          ("2:21", "Ben", "place(brick 4): too heavy for you alone")]),
+        ("#e6f2ea", "Planning on the whiteboard", "Weighted 3D, Kimi K3, 324 bricks, 8 agents (note shortened)",
+         [("29:48", "Dev", "FINAL spec (count-verified ...). Trunk 3x3 brown: lime 5 layers, red 4. Ada LIME B18:G23 -> D20; Ben RED Q18:V23 -> S20; ... Gus+Hana rove as lifters.")]),
+    ]
+    fig = plt.figure(figsize=(TEXTW, 1.95))
+    gs = fig.add_gridspec(2, 2, hspace=0.12, wspace=0.04, left=0.002, right=0.998, top=0.995, bottom=0.005)
+    for k, (col, title, ctx, lines) in enumerate(boxes):
+        ax = fig.add_subplot(gs[k // 2, k % 2])
+        ax.set_xticks([]); ax.set_yticks([]); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+        ax.set_facecolor(col)
+        for sp in ax.spines.values():
+            sp.set_visible(True); sp.set_linewidth(0.6); sp.set_color("black")
+        ax.text(0.02, 0.93, title, fontsize=7.6, va="top", ha="left")
+        ax.text(0.02, 0.76, ctx, fontsize=6.4, va="top", ha="left", color="#333333")
+        y = 0.56
+        for t, who, what in lines:
+            wrapped = textwrap.fill(what, 60)
+            ax.text(0.02, y, t, fontsize=6.6, va="top", ha="left", color="#333333")
+            ax.text(0.10, y, who + ":", fontsize=6.6, va="top", ha="left")
+            ax.text(0.17, y, wrapped, fontsize=6.6, va="top", ha="left", linespacing=1.2)
+            y -= 0.13 * (wrapped.count("\n") + 1) + 0.04
+    save(fig, "fig5_quotes", pad=0.01)
+
+
+FIGS.update({"fig4": fig4, "fig5": fig5})
+
+
+# ---------------- progress over time by team size (324-piece jigsaw) ----------------
+def fig_progress():
+    d = cache()
+    jig = d["jig"]
+    teams = [1, 2, 4, 8, 16, 32]
+    ramp = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c", "#08306b"]
+    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.7), sharey=True, gridspec_kw={"wspace": 0.12})
+    for a, m in zip(axs, ("gpt", "claude", "argon")):
+        for n, col in zip(teams, ramp):
+            if (m, 18, n) not in jig:
+                continue
+            y = 100 * np.mean(jig[(m, 18, n)], axis=0)
+            a.plot(np.linspace(0, 90, len(y)), y, color=col, lw=1.4, label=f"{n}")
+        a.set_title(LABEL[m]); a.set_xlim(0, 90); a.set_xticks([0, 30, 60, 90]); a.set_ylim(0, 100); a.set_yticks([0, 50, 100])
+        a.set_xlabel("Time (minutes)")
+    axs[0].set_ylabel("Correct pieces (%)")
+    axs[-1].legend(title="Agents", frameon=False, fontsize=6.3, title_fontsize=6.5, loc="upper left", bbox_to_anchor=(1.0, 1.02), handlelength=1.2, labelspacing=0.2)
+    save(fig, "fig_progress")
+
+
+# ---------------- crowding on the jigsaw ----------------
+def fig_crowding():
+    rows = [r for r in csv.DictReader(open(ROOT / "runs/results.csv")) if r["model"] in ("gpt-6.1-sol", "claude-opus-5-5", "gemini-4-argon")]
+    teams = [1, 2, 4, 8, 16, 32]
+    stats = {}
+    for size in (12, 18):
+        for n in teams:
+            g = [r for r in rows if int(r["size"]) == size and int(r["agents"]) == n]
+            placed = fails = am = 0.0
+            for r in g:
+                sm = json.load(open(ROOT / r["dir"] / "summary.json"))
+                t = sm["team"]
+                placed += t.get("pieces_placed", 0); fails += sum(v for k, v in t.items() if k.startswith("failed_"))
+                am += float(sm["time_s"]) / 60 * n
+            stats[(size, n)] = (placed / am, fails / max(1, placed))
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(COLW, 1.9), gridspec_kw={"wspace": 0.55})
+    for size, col, lab in ((12, "#1b76d2", "144 pieces"), (18, "#483e8c", "324 pieces")):
+        a1.plot(teams, [stats[(size, n)][0] for n in teams], marker="o", ms=2.8, lw=1.3, color=col, label=lab)
+        a2.plot(teams, [stats[(size, n)][1] for n in teams], marker="o", ms=2.8, lw=1.3, color=col, label=lab)
+    for a in (a1, a2):
+        a.set_xscale("log", base=2); a.set_xticks(teams); a.set_xticklabels([str(n) for n in teams]); a.minorticks_off(); a.set_xlabel("Team size")
+    a1.set_ylim(0, 2.0); a1.set_yticks([0, 1, 2]); a1.set_title("(a) Pieces placed per\nagent per minute", fontsize=7.5)
+    a2.set_ylim(0, 16); a2.set_yticks([0, 5, 10, 15]); a2.set_title("(b) Failed attempts\nper placed piece", fontsize=7.5)
+    a1.legend(frameon=False, fontsize=6.2, loc="upper right", handlelength=1.2)
+    save(fig, "fig_crowding")
+    print({k: (round(v[0], 2), round(v[1], 1)) for k, v in stats.items()})
+
+
+# ---------------- the cost of heavy bricks ----------------
+def fig_weights():
+    d = cache()
+    B = [b for b in d["bricks"] if b["model"] in ("gpt", "claude", "argon")]
+    plain = {(b["model"], b["design"], b["size"], b["team"]): reach(b["y"], LIMIT3D[b["size"]], 0.5) for b in B if b["task"] == "plain"}
+    pairs = []
+    for b in B:
+        if b["task"] != "weighted":
+            continue
+        tp = plain.get((b["model"], b["design"], b["size"], b["team"])); tw = reach(b["y"], LIMIT3D[b["size"]], 0.5)
+        if tp and tw:
+            pairs.append((b["size"], b["team"], tw / tp))
+    by_team = {n: float(np.median([r for s, t, r in pairs if t == n])) for n in (4, 8, 16)}
+    by_size = {s: float(np.median([r for s, t, r in pairs if s == s_])) for s_ in (36, 144, 324) for s in [s_]}
+    by_size = {s_: float(np.median([r for s, t, r in pairs if s == s_])) for s_ in (36, 144, 324)}
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(COLW, 1.7), gridspec_kw={"wspace": 0.45})
+    for a, dd, labs, title in ((a1, by_team, ["4", "8", "16"], "(a) By team size (agents)"), (a2, by_size, ["36", "144", "324"], "(b) By build size (bricks)")):
+        v = list(dd.values())
+        a.bar(range(3), v, 0.55, color="#dc8969", edgecolor="black", linewidth=0.5)
+        for i, x in enumerate(v):
+            a.text(i, x + 0.04, f"{x:.2f}$\\times$", ha="center", va="bottom", fontsize=6.6)
+        a.axhline(1, color="black", lw=0.8, ls=(0, (4, 3)))
+        a.set_xticks(range(3)); a.set_xticklabels(labs); a.set_ylim(0, 2.0); a.set_yticks([0, 1, 2]); a.set_yticklabels(["0", "1$\\times$", "2$\\times$"])
+        a.set_title(title, fontsize=7.5)
+    a1.set_ylabel("Weighted / plain time", fontsize=7)
+    save(fig, "fig_weights")
+    allr = [r for _, _, r in pairs]
+    print("pairs", len(pairs), "median", round(float(np.median(allr)), 2), "slower", sum(r > 1 for r in allr), "by team", {k: round(v, 2) for k, v in by_team.items()}, "by size", {k: round(v, 2) for k, v in by_size.items()})
+
+
+FIGS.update({"fig_progress": fig_progress, "fig_crowding": fig_crowding, "fig_weights": fig_weights})
+
+
+# ---------------- gallery of designs and pictures ----------------
+def fig_gallery():
+    """Top: the five jigsaw pictures. Bottom: the five 3D designs at 324 bricks. (The city photo is a licensed
+    stock image: fine for the confidential review copy, to be swapped or licensed before any public version.)"""
+    sys.path.insert(0, str(ROOT / "runs/code/heavy_v1"))
+    from ccb.bricks import Model
+    from ccb.brickdraw import draw_scene, BACKGROUND
+    from ccb.images import make_image
+    bg = np.array(BACKGROUND[:3])
+
+    def white(im):
+        a = np.asarray(im.convert("RGB")).astype(int)
+        a[np.abs(a - bg).sum(axis=2) <= 10] = 255
+        im = Image.fromarray(a.astype(np.uint8))
+        arr = np.asarray(im)
+        ys, xs = np.where((arr < 250).any(axis=2))
+        return im.crop((xs.min() - 8, ys.min() - 8, xs.max() + 8, ys.max() + 8))
+
+    def pad(im, aspect):
+        w, h = im.size
+        if w / h > aspect:
+            nh = int(w / aspect); out = Image.new("RGB", (w, nh), (255, 255, 255)); out.paste(im, (0, nh - h))
+        else:
+            nw = int(h * aspect); out = Image.new("RGB", (nw, h), (255, 255, 255)); out.paste(im, ((nw - w) // 2, 0))
+        return out
+
+    pics = [("landscape", "Landscape"), ("abstract", "Abstract"), ("tokyo", "City photo"), ("camo", "Camouflage"), ("splats", "Splats")]
+    pimgs = [make_image(src, 800, 800, 0).convert("RGB") for src, _ in pics]
+    designs = ["pyramid", "tower", "castle", "forest", "village"]
+    rend = []
+    for dsg in designs:
+        run = next(ROOT.glob(f"runs/plain/gpt/*/runs/*bricks-{dsg}-324_s0*"))
+        m = Model.from_json(json.loads((Path(os.path.realpath(run)) / "model.json").read_text()))
+        rend.append(pad(white(draw_scene(m.studs, m.bricks, m.poses, m.colors, "front", m.layers, 1200)), 1.25))
+    fig = plt.figure(figsize=(TEXTW, 2.7))
+    gs = fig.add_gridspec(2, 5, height_ratios=[1, 0.82], hspace=0.22, wspace=0.10, left=0.0, right=1.0, top=0.99, bottom=0.05)
+    for row, ims, names, border in ((0, pimgs, [n for _, n in pics], True), (1, rend, [d.capitalize() for d in designs], False)):
+        for k, (im, name) in enumerate(zip(ims, names)):
+            ax = fig.add_subplot(gs[row, k])
+            ax.imshow(np.asarray(im), interpolation="lanczos")
+            ax.set_xticks([]); ax.set_yticks([])
+            for sp in ax.spines.values():
+                sp.set_visible(border); sp.set_linewidth(0.6); sp.set_color("black")
+            ax.text(0.5, -0.04, name, transform=ax.transAxes, ha="center", va="top", fontsize=8)
+    save(fig, "fig_gallery", dpi=600, pad=0.01)
+
+
+# ---------------- time to half by team size, per jigsaw size ----------------
+def fig_time_by_size():
+    d = cache()
+    jig = d["jig"]
+    t50 = {k: reach(np.mean(v, axis=0), LIMIT2D[k[1]], 0.5) for k, v in jig.items()}
+    teams = [1, 2, 4, 8, 16, 32]
+    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.75), gridspec_kw={"wspace": 0.3})
+    for a, size, lab in zip(axs, (6, 12, 18), ("36 pieces", "144 pieces", "324 pieces")):
+        for m in ("gpt", "claude", "argon"):
+            pts = [(n, t50[(m, size, n)] / 60) for n in teams if t50.get((m, size, n))]
+            if len(pts) < 2:
+                continue
+            a.plot([p[0] for p in pts], [p[1] for p in pts], marker="o", ms=2.8, lw=1.3, color=C[m], label=LABEL[m])
+            n0, t0 = pts[0]
+            a.plot([n0, 32], [t0, t0 * n0 / 32], ls=(0, (3, 3)), lw=0.7, color=C[m])
+        a.set_xscale("log", base=2); a.set_yscale("log")
+        a.set_xticks(teams); a.set_xticklabels([str(n) for n in teams]); a.minorticks_off()
+        a.set_title(lab); a.set_xlabel("Team size (agents)")
+    axs[0].set_yticks([0.1, 1, 10]); axs[0].set_yticklabels(["0.1", "1", "10"])
+    axs[1].set_yticks([1, 10, 50]); axs[1].set_yticklabels(["1", "10", "50"])
+    axs[2].set_yticks([5, 10, 50]); axs[2].set_yticklabels(["5", "10", "50"])
+    axs[0].set_ylabel("Minutes to place half")
+    axs[0].legend(frameon=False, fontsize=6.2, loc="lower left", handlelength=1.3, labelspacing=0.2)
+    save(fig, "fig_time_by_size")
+
+
+FIGS.update({"fig_gallery": fig_gallery, "fig_time_by_size": fig_time_by_size})
+
+
+# ---------------- appendix: progress curves for every setting ----------------
+RAMP = {1: "#c6dbef", 2: "#9ecae1", 4: "#6baed6", 8: "#3182bd", 12: "#2171b5", 16: "#08519c", 32: "#08306b"}
+
+
+def fig_app_jigsaw():
+    d = cache()
+    jig = d["jig"]
+    models = ["gpt", "claude", "argon"]
+    sizes = [(3, "9 pieces"), (6, "36 pieces"), (12, "144 pieces"), (18, "324 pieces")]
+    fig, axs = plt.subplots(3, 4, figsize=(TEXTW, 4.3), sharey=True, gridspec_kw={"hspace": 0.35, "wspace": 0.18})
+    for i, m in enumerate(models):
+        for j, (size, lab) in enumerate(sizes):
+            a = axs[i, j]
+            T = LIMIT2D[size] / 60
+            for n in (1, 2, 4, 8, 12, 16, 32):
+                if (m, size, n) in jig:
+                    y = 100 * np.mean(jig[(m, size, n)], axis=0)
+                    a.plot(np.linspace(0, T, len(y)), y, color=RAMP[n], lw=1.1, label=str(n))
+            a.set_xlim(0, T); a.set_ylim(0, 102); a.set_yticks([0, 50, 100])
+            a.set_xticks([0, T / 2, T]); a.set_xticklabels([f"{0}", f"{T / 2:.0f}", f"{T:.0f}"])
+            if i == 0:
+                a.set_title(lab, fontsize=8)
+            if i == len(models) - 1:
+                a.set_xlabel("Time (minutes)", fontsize=7)
+            if j == 0:
+                a.set_ylabel(f"{LABEL[m]}\nCorrect (%)", fontsize=7)
+    axs[0, 3].legend(title="Agents", frameon=False, fontsize=6.2, title_fontsize=6.5, loc="upper left", bbox_to_anchor=(1.0, 1.05), handlelength=1.2, labelspacing=0.2)
+    save(fig, "app_jigsaw")
+
+
+def fig_app_3d():
+    d = cache()
+    B = d["bricks"]
+    models = ["gpt", "claude", "argon", "kimi"]
+    cols = [(t, s) for t in ("plain", "weighted") for s in (36, 144, 324)]
+    fig, axs = plt.subplots(4, 6, figsize=(TEXTW, 5.0), sharey=True, gridspec_kw={"hspace": 0.35, "wspace": 0.22})
+    for i, m in enumerate(models):
+        for j, (task, size) in enumerate(cols):
+            a = axs[i, j]
+            T = LIMIT3D[size] / 60
+            for n in (4, 8, 16):
+                g = [b["y"] for b in B if b["model"] == m and b["task"] == task and b["size"] == size and b["team"] == n]
+                if g:
+                    y = 100 * np.mean(g, axis=0)
+                    a.plot(np.linspace(0, T, len(y)), y, color=RAMP[n], lw=1.1, label=str(n))
+            a.set_xlim(0, T); a.set_ylim(0, 102); a.set_yticks([0, 50, 100])
+            a.set_xticks([T / 2, T]); a.set_xticklabels([f"{T / 2:.0f}", f"{T:.0f}"])
+            if i == 0:
+                a.set_title(f"{'Plain' if task == 'plain' else 'Weighted'}, {size}", fontsize=7.5)
+            if i == 3:
+                a.set_xlabel("Minutes", fontsize=7)
+            if j == 0:
+                a.set_ylabel(f"{LABEL[m]}\nCorrect (%)", fontsize=6.8)
+    axs[0, 5].legend(title="Agents", frameon=False, fontsize=6.2, title_fontsize=6.5, loc="upper left", bbox_to_anchor=(1.0, 1.05), handlelength=1.2, labelspacing=0.2)
+    save(fig, "app_3d")
+
+
+FIGS.update({"app_jigsaw": fig_app_jigsaw, "app_3d": fig_app_3d})
+
+
+# ---------------- what unsolved runs leave behind ----------------
+def fig_endstate(h=1.35):
+    """Shares of the target that are correct, wrong or empty when an unsolved run ends (from findings_extra.py,
+    section 2 of runs/figures/findings_extra.txt), plus the share of pieces or bricks never placed."""
+    import re
+    txt = (ROOT / "runs/figures/findings_extra.txt").read_text()
+    f = lambda pat: float(re.search(pat, txt).group(1))
+    rows = []
+    for task in ("plain", "weighted"):
+        line = re.search(rf"3D {task}, GPT\+Claude\+Argon.*", txt).group(0)
+        g = lambda k: float(re.search(k + r" ([\d.]+)%", line).group(1))
+        rows.append((("Plain 3D" if task == "plain" else "Weighted 3D"), g("studs right"), g("filled with the wrong colour"), g("left empty"), g("bricks never placed")))
+    line = re.search(r"2D jigsaw, GPT\+Claude\+Argon.*", txt).group(0)
+    g = lambda k: float(re.search(k + r" ([\d.]+)%", line).group(1))
+    rows.insert(0, ("2D jigsaw", g("pieces right"), g("placed in the wrong cell") + g("right cell but turned wrong"), g("not placed"), g("not placed")))
+    fig, ax = plt.subplots(figsize=(COLW, h))
+    ys = np.arange(len(rows))[::-1]
+    segs = (("Correct", "#1b76d2", "white"), ("Wrong place or color", "#C44E52", "white"), ("Empty", "white", "black"))
+    for y, (lab, right, wrong, empty, never) in zip(ys, rows):
+        left = 0
+        for (name, col, tc), v in zip(segs, (right, wrong, empty)):
+            ax.barh(y, v, left=left, height=0.6, color=col, edgecolor="black", linewidth=0.5, label=name if y == ys[0] else None)
+            if v >= 9:
+                ax.text(left + v / 2, y, f"{int(v + 0.5)}%", ha="center", va="center", fontsize=7, color=tc)
+            left += v
+        ax.text(115, y, f"{int(never + 0.5)}%", ha="center", va="center", fontsize=7.5)
+    ax.text(115, ys[0] + 0.45, "Never\nplaced", ha="center", va="bottom", fontsize=7)
+    ax.set_yticks(ys); ax.set_yticklabels([r[0] for r in rows]); ax.tick_params(axis="y", length=0)
+    ax.set_xlim(0, 100); ax.set_xticks([0, 25, 50, 75, 100]); ax.set_xticklabels(["0", "25", "50", "75", "100%"])
+    ax.set_xlabel("Share of the target at the end of unsolved runs")
+    ax.spines["left"].set_visible(False)
+    ax.legend(frameon=False, ncol=3, loc="lower left", bbox_to_anchor=(-0.02, 1.0), fontsize=7, handlelength=1.1, columnspacing=1.0, borderaxespad=0.2)
+    ax.set_clip_on(False)
+    save(fig, "fig_endstate")
+    print(rows)
+
+
+FIGS["fig_endstate"] = fig_endstate
+
+
+if __name__ == "__main__":
+    for name in sys.argv[1:] or FIGS:
+        FIGS[name]()
