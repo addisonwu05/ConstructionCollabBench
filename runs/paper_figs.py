@@ -270,7 +270,7 @@ def fig3():
     a1.set_xscale("log", base=2); a1.set_xticks([1, 2, 4, 8, 16, 32]); a1.set_xticklabels(["1", "2", "4", "8", "16", "32"]); a1.minorticks_off()
     a1.set_ylim(0, 100); a1.set_yticks([0, 25, 50, 75, 100])
     a1.set_xlabel("Team size (agents)"); a1.set_ylabel("Correct pieces at the end (%)")
-    a1.set_title("(a) 324-piece jigsaw"); grid(a1)
+    a1.set_title("(a) 324-piece puzzle"); grid(a1)
     a1.legend(frameon=False, loc="lower right", bbox_to_anchor=(1.0, 0.13), fontsize=6.3, handlelength=1.3, borderaxespad=0.1, labelspacing=0.25)
     # (b) speedup 4 -> 16 agents per design, plain vs weighted (time to 50%, GPT+Claude+Argon pooled, mean over sizes)
     designs = [x for x in ("pyramid", "tower", "castle", "forest", "village") if x not in DROP_DESIGNS]
@@ -287,21 +287,21 @@ def fig3():
                     vals.append(t[4] / t[16])
             sp[(task, dsg)] = float(np.mean(vals)) if vals else np.nan
     xs = np.arange(len(designs)); w = 0.38
-    a2.bar(xs - w / 2, [sp[("plain", x)] for x in designs], w, color="#1b76d2", edgecolor="black", linewidth=0.5, label="Plain 3D", zorder=2)
-    a2.bar(xs + w / 2, [sp[("weighted", x)] for x in designs], w, color="#dc8969", edgecolor="black", linewidth=0.5, label="Weighted 3D", zorder=2)
+    a2.bar(xs - w / 2, [sp[("plain", x)] for x in designs], w, color="#1b76d2", edgecolor="black", linewidth=0.5, label="Plain", zorder=2)
+    a2.bar(xs + w / 2, [sp[("weighted", x)] for x in designs], w, color="#dc8969", edgecolor="black", linewidth=0.5, label="Weighted", zorder=2)
     a2.axhline(1, color="black", lw=0.7)
     a2.set_xticks(xs); a2.set_xticklabels([x.capitalize() for x in designs], fontsize=6.8)
     a2.set_ylim(0, 2.5); a2.set_yticks([0, 0.5, 1.0, 1.5, 2.0, 2.5]); a2.set_yticklabels(["0", "0.5$\\times$", "1.0$\\times$", "1.5$\\times$", "2.0$\\times$", "2.5$\\times$"])
-    a2.set_ylabel("Speedup, 4 to 16 agents"); a2.set_title("(b) 3D speedup from 4 to 16 agents"); grid(a2)
+    a2.set_ylabel("Speedup, 4 to 16 agents"); a2.set_title("(b) Structure speedup, 4 to 16 agents"); grid(a2)
     a2.legend(frameon=False, loc="upper left", fontsize=6.5, ncol=2, handlelength=1.2, columnspacing=0.8, borderaxespad=0.1)
     # (c) progress over the time limit, plain vs weighted (GPT+Claude+Argon, all sizes and teams)
-    for task, col, lab in (("plain", "#1b76d2", "Plain 3D"), ("weighted", "#dc8969", "Weighted 3D")):
+    for task, col, lab in (("plain", "#1b76d2", "Plain"), ("weighted", "#dc8969", "Weighted")):
         g = [b["y"] for b in B if b["task"] == task and b["model"] in ("gpt", "claude", "argon")]
         y = 100 * np.mean(g, axis=0)
         a3.plot(np.linspace(0, 100, len(y)), y, color=col, lw=1.5, label=lab)
     a3.set_xlim(0, 100); a3.set_ylim(0, 100); a3.set_xticks([0, 25, 50, 75, 100]); a3.set_yticks([0, 25, 50, 75, 100])
     a3.set_xlabel("Time (% of the limit)"); a3.set_ylabel("Correct studs (%)")
-    a3.set_title("(c) 3D progress over time"); grid(a3)
+    a3.set_title("(c) Structure progress over time"); grid(a3)
     a3.legend(frameon=False, loc="lower right", fontsize=6.5, handlelength=1.4)
     save(fig, "fig3_scaling3d")
     print({k: round(v, 2) for k, v in sp.items()})
@@ -312,7 +312,7 @@ FIGS.update({"table2": table2, "fig3": fig3})
 
 # ---------------- Figure 4: talk and model habits ----------------
 TASKC = {"jigsaw": "#483e8c", "plain": "#1b76d2", "weighted": "#dc8969"}
-TASKL = {"jigsaw": "2D jigsaw", "plain": "Plain 3D", "weighted": "Weighted 3D"}
+TASKL = {"jigsaw": "Puzzles", "plain": "Plain structures", "weighted": "Weighted structures"}
 
 
 def fig4():
@@ -334,7 +334,7 @@ def fig4():
     a.bar(range(3), [wpm[t] for t in ts], 0.62, color=[TASKC[t] for t in ts], edgecolor="black", linewidth=0.5)
     for i, t in enumerate(ts):
         a.text(i, wpm[t] + 0.8, f"{wpm[t]:.0f}", ha="center", va="bottom", fontsize=7)
-    a.set_xticks(range(3)); a.set_xticklabels(["2D", "Plain\n3D", "Weighted\n3D"], fontsize=6.0)
+    a.set_xticks(range(3)); a.set_xticklabels(["Puzzles", "Plain", "Weighted"], fontsize=6.0)
     a.set_ylim(0, 40); a.set_yticks([0, 10, 20, 30, 40]); a.set_title("(a) Words per message", fontsize=8)
     a = axs[1]
     ms = ["gpt", "claude", "argon", "kimi"]
@@ -630,10 +630,10 @@ def fig_endstate(h=1.35):
     for task in ("plain", "weighted"):
         line = re.search(rf"3D {task}, GPT\+Claude\+Argon.*", txt).group(0)
         g = lambda k: float(re.search(k + r" ([\d.]+)%", line).group(1))
-        rows.append((("Plain 3D" if task == "plain" else "Weighted 3D"), g("studs right"), g("filled with the wrong colour"), g("left empty"), g("bricks never placed")))
+        rows.append((("Plain structures" if task == "plain" else "Weighted structures"), g("studs right"), g("filled with the wrong colour"), g("left empty"), g("bricks never placed")))
     line = re.search(r"2D jigsaw, GPT\+Claude\+Argon.*", txt).group(0)
     g = lambda k: float(re.search(k + r" ([\d.]+)%", line).group(1))
-    rows.insert(0, ("2D jigsaw", g("pieces right"), g("placed in the wrong cell") + g("right cell but turned wrong"), g("not placed"), g("not placed")))
+    rows.insert(0, ("Puzzles", g("pieces right"), g("placed in the wrong cell") + g("right cell but turned wrong"), g("not placed"), g("not placed")))
     fig, ax = plt.subplots(figsize=(COLW, h))
     ys = np.arange(len(rows))[::-1]
     segs = (("Correct", "#1b76d2", "white"), ("Wrong place or color", "#C44E52", "white"), ("Empty", "white", "black"))

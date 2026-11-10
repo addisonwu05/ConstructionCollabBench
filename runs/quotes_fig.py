@@ -12,23 +12,23 @@ AV = {"Kit": "#1b76d2", "Pia": "#483e8c", "Ivo": "#2e8b57", "Fay": "#dc8969", "M
 
 CARDS = [
     dict(head="#26364f", title="Calling a wrong build done",
-         ctx="Plain 3D, Claude Opus 5.5, castle of 144 bricks, 16 agents. The build is 69% correct and 41 minutes remain.",
+         ctx="Plain structure, Claude Opus 5.5, castle of 144 bricks, 16 agents. The build is 69% correct and 41 minutes remain.",
          rows=[("msg", "18:49", "Kit", "agreed with Ada and Ben. We leave it at 140/144 unless someone finds a mismatch they can actually see in the side views."),
                ("msg", "18:59", "Pia", "agreed, I compared the front view with the box too and see no visible difference. Call it done."),
                ("msg", "19:29", "Ivo", "my front view check matches the box too (I compared tower heights to scale). Agreed, we stop here.")]),
     dict(head="#3b3170", title="Several agents claiming the same work",
-         ctx="Plain 3D, Claude Opus 5.5, castle of 324 bricks, 16 agents.",
+         ctx="Plain structure, Claude Opus 5.5, castle of 324 bricks, 16 agents.",
          rows=[("msg", "0:29", "Ivo", "Proposal: one person per part. Towers: Ada front-left (C3-F6), Ben front-right (S3-V6), ..."),
                ("msg", "0:33", "Ben", "Proposal: Ada+Cleo front-left tower C3-F6; Dev+Eli front-right tower S3-V6; ..."),
                ("msg", "0:41", "Fay", "OK, I'll take the back wall G20-R21."),
                ("msg", "4:27", "Mia", "Back wall now has 5 people claiming it. Oona is already fixing it, so: Oona only. Fay, Hana, Gus, Ned and I stay off.")]),
     dict(head="#7a3b2e", title="Stating the rule, then lifting alone again",
-         ctx="Weighted 3D, Gemini 4 Argon, pyramid of 144 bricks, 4 agents.",
+         ctx="Weighted structure, Gemini 4 Argon, pyramid of 144 bricks, 4 agents.",
          rows=[("evt", "0:53", "Ben", "place(brick 4) fails: too heavy for you alone"),
                ("msg", "1:19", "Ben", "Bricks over 4 studs (like 2 and 4) need two people! ..."),
                ("evt", "2:21", "Ben", "place(brick 4) fails: too heavy for you alone")]),
     dict(head="#1f5a43", title="Planning on the whiteboard",
-         ctx="Weighted 3D, Kimi K3, castle of 324 bricks, 16 agents. The note is shortened.",
+         ctx="Weighted structure, Kimi K3, castle of 324 bricks, 16 agents. The note is shortened.",
          rows=[("note", "18:46", "Dev", "#11 DEV'S VERIFIED SPEC (supersedes earlier notes; mirror-checked on box). FOOTPRINTS: 4 towers 4x4: C3:F6, S3:V6, C19:F22, S19:V22. ... "
                 "TEAMS (lift in pairs \u2014 only 1x1/1x2 lift solo): Lou+Ada BL tower; Eli+Fay FL; Hana+Dev FR; Mia+Ned BR ...")]),
 ]

@@ -336,9 +336,9 @@ def chart_svg(sp, W=420, H=212):
 
 
 def page(sp, dbl):
-    tasks = [("jigsaw_build.png", "#483e8c", "2D jigsaw", ["9 to 324 pieces", "Teams of 1 to 32 agents"]),
-             ("tower_box.png", "#1b76d2", "3D bricks", ["36 to 324 bricks", "Teams of 4 to 16 agents"]),
-             ("village_box.png", "#dc8969", "Weighted 3D", ["Heavy bricks need", "2 to 4 agents to lift"])]
+    tasks = [("jigsaw_build.png", "#483e8c", "Puzzles", ["9 to 324 pieces", "Teams of 1 to 32 agents"]),
+             ("tower_box.png", "#1b76d2", "Structures", ["36 to 324 bricks", "Teams of 4 to 16 agents"]),
+             ("village_box.png", "#dc8969", "Weighted structures", ["Heavy bricks need", "2 to 4 agents to lift"])]
     tiles = "".join(f"""<div class="ex"><div class="pic"><img src="img/{img}"></div>
       <div class="cap"><b>{name}</b></div>
       </div>""" for img, c, name, lines in tasks)
