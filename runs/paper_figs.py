@@ -406,8 +406,8 @@ def fig_progress():
     P = jig_pooled(cache())
     teams = [1, 2, 4, 8, 16, 32]
     ramp = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c", "#08306b"]
-    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.65), sharey=True)
-    fig.subplots_adjust(left=0.075, right=0.855, bottom=0.24, top=0.86, wspace=0.12)  # same panels as fig_time_by_size
+    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.9), sharey=True)
+    fig.subplots_adjust(left=0.075, right=0.985, bottom=0.33, top=0.88, wspace=0.12)  # same panels as fig_time_by_size
     for a, m in zip(axs, ("gpt", "claude", "argon")):
         for n, col in zip(teams, ramp):
             if (m, n) in P:
@@ -416,7 +416,8 @@ def fig_progress():
         a.set_title(LABEL[m]); a.set_xlim(0, 100); a.set_xticks([0, 25, 50, 75, 100]); a.set_ylim(0, 100); a.set_yticks([0, 50, 100])
     axs[1].set_xlabel("Time (% of the limit)")  # one shared x label, under the middle panel
     axs[0].set_ylabel("Correct pieces (%)")
-    axs[-1].legend(title="Agents", frameon=False, fontsize=6.3, title_fontsize=6.5, loc="upper left", bbox_to_anchor=(1.0, 1.02), handlelength=1.2, labelspacing=0.2)
+    h, l = axs[0].get_legend_handles_labels()
+    fig.legend(h, [f"{x} agent" if x == "1" else f"{x} agents" for x in l], loc="lower center", bbox_to_anchor=(0.53, 0.0), ncol=6, frameon=False, fontsize=6.6, handlelength=1.6, columnspacing=1.4)
     save(fig, "fig_progress", fixed=True)
     print("final % by team:", {m: [round(100 * float(P[(m, n)][-1])) for n in teams if (m, n) in P] for m in ("gpt", "claude", "argon")})
 
@@ -542,8 +543,8 @@ def fig_time_by_size():
     size-averaged jigsaw curves (time as a share of the limit); dashed line: linear scaling from one agent."""
     P = jig_pooled(cache())
     teams = [1, 2, 4, 8, 16, 32]
-    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.65), sharey=True)
-    fig.subplots_adjust(left=0.075, right=0.855, bottom=0.24, top=0.86, wspace=0.12)  # same panels as fig_progress
+    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.9), sharey=True)
+    fig.subplots_adjust(left=0.075, right=0.985, bottom=0.33, top=0.88, wspace=0.12)  # same panels as fig_progress
     for a, m in zip(axs, ("gpt", "claude", "argon")):
         pts = []
         for n in teams:
@@ -562,7 +563,7 @@ def fig_time_by_size():
     axs[0].set_ylabel("Time to 50% (% of limit)")
     from matplotlib.lines import Line2D
     handles = [Line2D([], [], color="#333333", marker="o", ms=3, lw=1.5), Line2D([], [], color="black", ls=(0, (3, 3)), lw=0.9)]
-    axs[-1].legend(handles, ["Measured", "Linear scaling"], frameon=False, fontsize=6.3, loc="upper left", bbox_to_anchor=(1.0, 1.02), handlelength=1.6, labelspacing=0.3)
+    fig.legend(handles, ["Measured", "Linear scaling"], loc="lower center", bbox_to_anchor=(0.53, 0.0), ncol=2, frameon=False, fontsize=6.6, handlelength=1.8, columnspacing=1.6)
     save(fig, "fig_time_by_size", fixed=True)
 
 
