@@ -543,27 +543,29 @@ def fig_gallery():
 
 # ---------------- time to half by team size, per jigsaw size ----------------
 def fig_time_by_size():
-    """Time to reach 50% correctness by team size, from the size-averaged jigsaw curves (time as a share of the limit),
-    one line per model with a dashed line for perfect scaling from one agent."""
+    """Time to reach 50% correctness by team size, one panel per model like the progress figure above it, from the
+    size-averaged jigsaw curves (time as a share of the limit); dashed line: perfect scaling from one agent."""
     P = jig_pooled(cache())
     teams = [1, 2, 4, 8, 16, 32]
-    fig, a = plt.subplots(figsize=(COLW, 2.0))
-    for m in ("gpt", "claude", "argon"):
+    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.55), sharey=True, gridspec_kw={"wspace": 0.12})
+    for a, m in zip(axs, ("gpt", "claude", "argon")):
         pts = []
         for n in teams:
             if (m, n) in P:
                 y = P[(m, n)]; i = int(np.argmax(y >= 0.5))
                 if y[i] >= 0.5:
                     pts.append((n, 100 * i / (len(y) - 1)))
-        a.plot([p[0] for p in pts], [p[1] for p in pts], marker="o", ms=3, lw=1.4, color=C[m], label=LABEL[m])
         n0, t0 = pts[0]
-        a.plot([n0, 32], [t0, t0 * n0 / 32], ls=(0, (3, 3)), lw=0.8, color=C[m])
-        print(m, [(n, round(t, 1)) for n, t in pts])
-    a.set_xscale("log", base=2); a.set_yscale("log")
-    a.set_xticks(teams); a.set_xticklabels([str(n) for n in teams]); a.minorticks_off()
-    a.set_yticks([1, 3, 10, 30]); a.set_yticklabels(["1", "3", "10", "30"])
-    a.set_xlabel("Team size (agents)"); a.set_ylabel("Time to 50% correct (% of limit)")
-    a.legend(frameon=False, fontsize=6.4, loc="lower left", handlelength=1.3, labelspacing=0.2)
+        a.plot([n0, 32], [t0, t0 * n0 / 32], ls=(0, (3, 3)), lw=0.9, color="black", label="Perfect scaling")
+        a.plot([p[0] for p in pts], [p[1] for p in pts], marker="o", ms=3, lw=1.5, color=C[m], label="Measured")
+        a.set_xscale("log", base=2); a.set_yscale("log")
+        a.set_xticks(teams); a.set_xticklabels([str(n) for n in teams]); a.minorticks_off()
+        a.set_title(LABEL[m]); a.set_xlabel("Team size (agents)")
+    axs[0].set_yticks([1, 3, 10, 30, 100]); axs[0].set_yticklabels(["1", "3", "10", "30", "100"]); axs[0].set_ylim(1.0, 110)
+    axs[0].set_ylabel("Time to 50% (% of limit)")
+    from matplotlib.lines import Line2D
+    handles = [Line2D([], [], color="#333333", marker="o", ms=3, lw=1.5), Line2D([], [], color="black", ls=(0, (3, 3)), lw=0.9)]
+    axs[-1].legend(handles, ["Measured", "Perfect scaling"], frameon=False, fontsize=6.3, loc="upper left", bbox_to_anchor=(1.0, 1.02), handlelength=1.6, labelspacing=0.3)
     save(fig, "fig_time_by_size")
 
 
