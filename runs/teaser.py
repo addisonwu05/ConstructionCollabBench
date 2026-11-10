@@ -155,7 +155,7 @@ def dots(n, size=9, gap=3):
 
 
 def doubling_svg(dbl, W=1080, H=118):
-    """Speedup from each doubling of the team: bars from a 1x baseline, one dashed line at 2x (perfect scaling)."""
+    """Speedup from each doubling of the team: bars from a 1x baseline, one dashed line at 2x (linear scaling)."""
     m = dict(l=150, r=150, t=26, b=34)
     pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
     lo, hi = 1.0, 2.0
@@ -168,7 +168,7 @@ def doubling_svg(dbl, W=1080, H=118):
     s.append(f'<line x1="{m["l"] - 6}" y1="{Y(1):.1f}" x2="{m["l"] + pw + 6}" y2="{Y(1):.1f}" stroke="#000" stroke-width="1.2"/>')
     s.append(f'<line x1="{m["l"] - 6}" y1="{Y(2):.1f}" x2="{m["l"] + pw + 6}" y2="{Y(2):.1f}" stroke="#000" stroke-width="1.4" stroke-dasharray="7 5"/>')
     s.append(f'<text x="{m["l"] - 14}" y="{Y(2) + 6:.1f}" font-size="17" text-anchor="end">2</text>')
-    s.append(f'<text x="{m["l"] + pw + 14}" y="{Y(2) + 6:.1f}" font-size="17" text-anchor="start">Perfect scaling</text>')
+    s.append(f'<text x="{m["l"] + pw + 14}" y="{Y(2) + 6:.1f}" font-size="17" text-anchor="start">Linear scaling</text>')
     for i, v in enumerate(dbl):
         cx = m["l"] + slot * (i + 0.5)
         import colorsys
@@ -322,7 +322,7 @@ def chart_svg(sp, W=420, H=212):
     s.append(f'<text x="{m["l"] + pw / 2:.1f}" y="{H - 4}" font-size="18" text-anchor="middle">Team size (agents)</text>')
     s.append(f'<text transform="translate(15,{m["t"] + ph / 2:.1f}) rotate(-90)" font-size="18" text-anchor="middle">Speedup</text>')
     s.append(f'<line x1="{X(1):.1f}" y1="{Y(1):.1f}" x2="{X(32):.1f}" y2="{Y(32):.1f}" stroke="#000" stroke-width="1.6" stroke-dasharray="7 5"/>')
-    s.append(f'<text x="{X(9.0):.1f}" y="{Y(12.5):.1f}" font-size="17" text-anchor="end">Perfect scaling</text>')
+    s.append(f'<text x="{X(9.0):.1f}" y="{Y(12.5):.1f}" font-size="17" text-anchor="end">Linear scaling</text>')
     for mdl, pts in sp.items():
         path = " ".join(f'{"M" if i == 0 else "L"}{X(n):.1f},{Y(v):.1f}' for i, (n, v) in enumerate(pts))
         s.append(f'<path d="{path}" fill="none" stroke="{col[mdl]}" stroke-width="3"/>')

@@ -190,7 +190,7 @@ def fig2():
     teams = [1, 2, 4, 8, 12, 16, 32]
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 2.15), gridspec_kw={"width_ratios": [1.15, 1], "wspace": 0.32})
     # (a) speedup over one agent, 144-piece jigsaw
-    a1.plot([1, 32], [1, 32], ls=(0, (4, 3)), lw=0.9, color="black", label="Perfect scaling")
+    a1.plot([1, 32], [1, 32], ls=(0, (4, 3)), lw=0.9, color="black", label="Linear scaling")
     for m in ("gpt", "argon", "claude"):
         t1 = t50[(m, 12, 1)]
         ns = [n for n in teams if t50.get((m, 12, n))]
@@ -272,28 +272,32 @@ def fig3():
     a1.set_xlabel("Team size (agents)"); a1.set_ylabel("Correct pieces at the end (%)")
     a1.set_title("(a) 324-piece puzzle"); grid(a1)
     a1.legend(frameon=False, loc="lower right", bbox_to_anchor=(1.0, 0.13), fontsize=6.3, handlelength=1.3, borderaxespad=0.1, labelspacing=0.25)
-    # (b) speedup 4 -> 16 agents per design, plain vs weighted (time to 50%, GPT+Claude+Argon pooled, mean over sizes)
+    # (b) speedup over 4 agents at 8 and 16 agents, plain vs weighted: mean over designs (bold) and the range across
+    #     designs (band); per design, the mean over sizes of T(4)/T(n) on the pooled GPT/Claude/Argon curves
     designs = [x for x in ("pyramid", "tower", "castle", "forest", "village") if x not in DROP_DESIGNS]
-    sp = {}
-    for task in ("plain", "weighted"):
+    T3 = [4, 8, 16]
+    for task, col, lab in (("plain", "#1b76d2", "Plain"), ("weighted", "#dc8969", "Weighted")):
+        per = []
         for dsg in designs:
-            vals = []
-            for s in (36, 144, 324):
-                t = {}
-                for n in (4, 16):
-                    g = [b["y"] for b in B if b["task"] == task and b["model"] in ("gpt", "claude", "argon") and b["design"] == dsg and b["size"] == s and b["team"] == n]
-                    t[n] = reach(np.mean(g, axis=0), LIMIT3D[s], 0.5)
-                if t[4] and t[16]:
-                    vals.append(t[4] / t[16])
-            sp[(task, dsg)] = float(np.mean(vals)) if vals else np.nan
-    xs = np.arange(len(designs)); w = 0.38
-    a2.bar(xs - w / 2, [sp[("plain", x)] for x in designs], w, color="#1b76d2", edgecolor="black", linewidth=0.5, label="Plain", zorder=2)
-    a2.bar(xs + w / 2, [sp[("weighted", x)] for x in designs], w, color="#dc8969", edgecolor="black", linewidth=0.5, label="Weighted", zorder=2)
-    a2.axhline(1, color="black", lw=0.7)
-    a2.set_xticks(xs); a2.set_xticklabels([x.capitalize() for x in designs], fontsize=6.8)
-    a2.set_ylim(0, 2.5); a2.set_yticks([0, 0.5, 1.0, 1.5, 2.0, 2.5]); a2.set_yticklabels(["0", "0.5$\\times$", "1.0$\\times$", "1.5$\\times$", "2.0$\\times$", "2.5$\\times$"])
-    a2.set_ylabel("Speedup, 4 to 16 agents"); a2.set_title("(b) Structure speedup, 4 to 16 agents"); grid(a2)
-    a2.legend(frameon=False, loc="upper left", fontsize=6.5, ncol=2, handlelength=1.2, columnspacing=0.8, borderaxespad=0.1)
+            row = [1.0]
+            for n in (8, 16):
+                vals = []
+                for size in (36, 144, 324):
+                    t = [reach(np.mean([b["y"] for b in B if b["task"] == task and b["model"] in ("gpt", "claude", "argon") and b["design"] == dsg and b["size"] == size and b["team"] == k], axis=0), LIMIT3D[size], 0.5) for k in (4, n)]
+                    if t[0] and t[1]:
+                        vals.append(t[0] / t[1])
+                row.append(float(np.mean(vals)))
+            per.append(row)
+        per = np.array(per)
+        a2.fill_between(T3, per.min(0), per.max(0), color=col, alpha=0.18, lw=0)
+        a2.plot(T3, per.mean(0), marker="o", ms=3.2, lw=1.6, color=col, label=lab)
+        print(task, "mean", per.mean(0).round(2), "min", per.min(0).round(2), "max", per.max(0).round(2))
+    a2.plot(T3, [1, 2, 4], ls=(0, (3, 3)), lw=0.9, color="black", label="Linear scaling")
+    a2.set_xscale("log", base=2); a2.set_yscale("log", base=2)
+    a2.set_xticks(T3); a2.set_xticklabels(["4", "8", "16"]); a2.minorticks_off()
+    a2.set_yticks([0.5, 1, 2, 4]); a2.set_yticklabels(["0.5$\\times$", "1$\\times$", "2$\\times$", "4$\\times$"]); a2.set_ylim(0.5, 4.3)
+    a2.set_xlabel("Team size (agents)"); a2.set_ylabel("Speedup over 4 agents"); a2.set_title("(b) Structure speedup"); grid(a2)
+    a2.legend(frameon=False, loc="upper left", fontsize=6.3, handlelength=1.4, borderaxespad=0.1, labelspacing=0.25)
     # (c) progress over the time limit, plain vs weighted (GPT+Claude+Argon, all sizes and teams)
     for task, col, lab in (("plain", "#1b76d2", "Plain"), ("weighted", "#dc8969", "Weighted")):
         g = [b["y"] for b in B if b["task"] == task and b["model"] in ("gpt", "claude", "argon")]
@@ -304,7 +308,6 @@ def fig3():
     a3.set_title("(c) Structure progress over time"); grid(a3)
     a3.legend(frameon=False, loc="lower right", fontsize=6.5, handlelength=1.4)
     save(fig, "fig3_scaling3d")
-    print({k: round(v, 2) for k, v in sp.items()})
 
 
 FIGS.update({"table2": table2, "fig3": fig3})
@@ -396,8 +399,8 @@ FIGS.update({"fig4": fig4, "fig5": fig5})
 
 
 # ---------------- progress over time by team size (324-piece jigsaw) ----------------
-def jig_pooled(d, sizes=(6, 12, 18)):
-    """Mean progress curve per model and team over the 36-, 144- and 324-piece puzzles, with time as a share of each
+def jig_pooled(d, sizes=(3, 6, 12, 18)):
+    """Mean progress curve per model and team over all puzzle sizes (9 to 324 pieces), with time as a share of each
     size's limit (every curve is sampled on the same grid of fractions of its limit, so they average point by point)."""
     out = {}
     for m in ("gpt", "claude", "argon"):
@@ -420,7 +423,7 @@ def fig_progress():
                 y = 100 * P[(m, n)]
                 a.plot(np.linspace(0, 100, len(y)), y, color=col, lw=1.4, label=f"{n}")
         a.set_title(LABEL[m]); a.set_xlim(0, 100); a.set_xticks([0, 25, 50, 75, 100]); a.set_ylim(0, 100); a.set_yticks([0, 50, 100])
-        a.set_xlabel("Time (% of the limit)")
+    axs[1].set_xlabel("Time (% of the limit)")  # one shared x label, under the middle panel
     axs[0].set_ylabel("Correct pieces (%)")
     axs[-1].legend(title="Agents", frameon=False, fontsize=6.3, title_fontsize=6.5, loc="upper left", bbox_to_anchor=(1.0, 1.02), handlelength=1.2, labelspacing=0.2)
     save(fig, "fig_progress", fixed=True)
@@ -545,7 +548,7 @@ def fig_gallery():
 # ---------------- time to half by team size, per jigsaw size ----------------
 def fig_time_by_size():
     """Time to reach 50% correctness by team size, one panel per model like the progress figure above it, from the
-    size-averaged jigsaw curves (time as a share of the limit); dashed line: perfect scaling from one agent."""
+    size-averaged jigsaw curves (time as a share of the limit); dashed line: linear scaling from one agent."""
     P = jig_pooled(cache())
     teams = [1, 2, 4, 8, 16, 32]
     fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.65), sharey=True)
@@ -558,16 +561,17 @@ def fig_time_by_size():
                 if y[i] >= 0.5:
                     pts.append((n, 100 * i / (len(y) - 1)))
         n0, t0 = pts[0]
-        a.plot([n0, 32], [t0, t0 * n0 / 32], ls=(0, (3, 3)), lw=0.9, color="black", label="Perfect scaling")
+        a.plot([n0, 32], [t0, t0 * n0 / 32], ls=(0, (3, 3)), lw=0.9, color="black", label="Linear scaling")
         a.plot([p[0] for p in pts], [p[1] for p in pts], marker="o", ms=3, lw=1.5, color=C[m], label="Measured")
         a.set_xscale("log", base=2); a.set_yscale("log")
         a.set_xticks(teams); a.set_xticklabels([str(n) for n in teams]); a.minorticks_off()
-        a.set_title(LABEL[m]); a.set_xlabel("Team size (agents)")
+        a.set_title(LABEL[m])
     axs[0].set_yticks([1, 3, 10, 30, 100]); axs[0].set_yticklabels(["1", "3", "10", "30", "100"]); axs[0].set_ylim(1.0, 110)
+    axs[1].set_xlabel("Team size (agents)")  # one shared x label, under the middle panel
     axs[0].set_ylabel("Time to 50% (% of limit)")
     from matplotlib.lines import Line2D
     handles = [Line2D([], [], color="#333333", marker="o", ms=3, lw=1.5), Line2D([], [], color="black", ls=(0, (3, 3)), lw=0.9)]
-    axs[-1].legend(handles, ["Measured", "Perfect scaling"], frameon=False, fontsize=6.3, loc="upper left", bbox_to_anchor=(1.0, 1.02), handlelength=1.6, labelspacing=0.3)
+    axs[-1].legend(handles, ["Measured", "Linear scaling"], frameon=False, fontsize=6.3, loc="upper left", bbox_to_anchor=(1.0, 1.02), handlelength=1.6, labelspacing=0.3)
     save(fig, "fig_time_by_size", fixed=True)
 
 
@@ -672,6 +676,49 @@ def fig_endstate(h=1.35):
 
 
 FIGS["fig_endstate"] = fig_endstate
+
+
+# ---------------- what makes a build hard: puzzles and structures ----------------
+def fig_difficulty():
+    """(a) Puzzles: final correctness at 144 and 324 pieces (GPT, Claude, Argon pooled) against spatial colour
+    autocorrelation (Moran's I of piece mean colours; runs/image_difficulty.py). (b) Structures: speedup from 4 to 16
+    agents in plain structures against perimeter per layer (runs/design_parallelism.py). Models pooled."""
+    imd = json.loads((ROOT / "runs/figures/image_difficulty.json").read_text())
+    par = json.loads((ROOT / "runs/figures/design_parallelism.json").read_text())
+    rows = [r for r in csv.DictReader(open(ROOT / "runs/results.csv")) if r["model"] in ("gpt-6.1-sol", "claude-opus-5-5", "gemini-4-argon") and int(r["size"]) in (12, 18)]
+    pics = [("landscape", "Landscape"), ("abstract", "Abstract"), ("tokyo", "City photo"), ("camo", "Camouflage"), ("splats", "Splats")]
+    px = [np.mean([imd[f"{k}|{n}"]["moran"] for n in (12, 18)]) for k, _ in pics]
+    py = [100 * np.mean([float(r["pieces_correct"]) / float(r["pieces_total"]) for r in rows if r["board"] == k]) for k, _ in pics]
+    d = cache()
+    B = [b for b in d["bricks"] if b["model"] in ("gpt", "claude", "argon") and b["task"] == "plain"]
+    designs = ["tower", "pyramid", "castle", "village"]
+    sx, sy = [], []
+    for dsg in designs:
+        v = []
+        for size in (36, 144, 324):
+            t = [reach(np.mean([b["y"] for b in B if b["design"] == dsg and b["size"] == size and b["team"] == n], axis=0), LIMIT3D[size], 0.5) for n in (4, 16)]
+            if t[0] and t[1]:
+                v.append(t[0] / t[1])
+        sx.append(np.mean([par[f"{dsg}|{size}"]["workface"] for size in (36, 144, 324)])); sy.append(float(np.mean(v)))
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.75), gridspec_kw={"wspace": 0.28})
+    for a, xs, ys, names, col in ((a1, px, py, [n for _, n in pics], "#483e8c"), (a2, sx, sy, [d_.capitalize() for d_ in designs], "#1b76d2")):
+        k, c0 = np.polyfit(xs, ys, 1)
+        xr = np.linspace(min(xs), max(xs), 50)
+        a.plot(xr, k * xr + c0, ls=(0, (3, 3)), lw=0.8, color="#777777", zorder=1)
+        a.scatter(xs, ys, s=26, color=col, zorder=3)
+        for x, y, nm in zip(xs, ys, names):
+            left = nm == "Abstract"  # keep clear of the landscape point beside it
+            a.annotate(nm, (x, y), xytext=(-5 if left else 5, -2), textcoords="offset points", fontsize=7, ha="right" if left else "left", va="top")
+        r = np.corrcoef(xs, ys)[0, 1]
+        print(names, [round(x, 2) for x in xs], [round(y, 2) for y in ys], "r", round(r, 2))
+    a1.set_xlabel("Spatial color autocorrelation"); a1.set_ylabel("Correct pieces (%)"); a1.set_title("(a) Puzzles")
+    a1.set_xlim(0.38, 0.92); a1.set_ylim(40, 100)
+    a2.set_xlabel("Perimeter per layer"); a2.set_ylabel("Speedup, 4 to 16 agents"); a2.set_title("(b) Structures")
+    a2.set_xlim(18, 95); a2.set_ylim(0.5, 1.8); a2.set_yticks([0.5, 1.0, 1.5]); a2.set_yticklabels(["0.5$\\times$", "1$\\times$", "1.5$\\times$"])
+    save(fig, "fig_difficulty")
+
+
+FIGS["fig_difficulty"] = fig_difficulty
 
 
 if __name__ == "__main__":
