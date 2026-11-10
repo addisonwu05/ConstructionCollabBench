@@ -396,24 +396,34 @@ FIGS.update({"fig4": fig4, "fig5": fig5})
 
 
 # ---------------- progress over time by team size (324-piece jigsaw) ----------------
+def jig_pooled(d, sizes=(6, 12, 18)):
+    """Mean progress curve per model and team over the 36-, 144- and 324-piece puzzles, with time as a share of each
+    size's limit (every curve is sampled on the same grid of fractions of its limit, so they average point by point)."""
+    out = {}
+    for m in ("gpt", "claude", "argon"):
+        for n in (1, 2, 4, 8, 16, 32):
+            if all((m, s, n) in d["jig"] for s in sizes):
+                out[(m, n)] = np.mean([np.mean(d["jig"][(m, s, n)], axis=0) for s in sizes], axis=0)
+    return out
+
+
 def fig_progress():
-    d = cache()
-    jig = d["jig"]
+    """Progress on jigsaws: mean correctness over time by team size for each model, averaged over puzzle sizes."""
+    P = jig_pooled(cache())
     teams = [1, 2, 4, 8, 16, 32]
     ramp = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c", "#08306b"]
     fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.55), sharey=True, gridspec_kw={"wspace": 0.12})
     for a, m in zip(axs, ("gpt", "claude", "argon")):
         for n, col in zip(teams, ramp):
-            if (m, 18, n) not in jig:
-                continue
-            y = 100 * np.mean(jig[(m, 18, n)], axis=0)
-            a.plot(np.linspace(0, 90, len(y)), y, color=col, lw=1.4, label=f"{n}")
-        a.set_title(LABEL[m]); a.set_xlim(0, 90); a.set_xticks([0, 30, 60, 90]); a.set_ylim(0, 100); a.set_yticks([0, 50, 100])
-        a.set_xlabel("Time (minutes)")
+            if (m, n) in P:
+                y = 100 * P[(m, n)]
+                a.plot(np.linspace(0, 100, len(y)), y, color=col, lw=1.4, label=f"{n}")
+        a.set_title(LABEL[m]); a.set_xlim(0, 100); a.set_xticks([0, 25, 50, 75, 100]); a.set_ylim(0, 100); a.set_yticks([0, 50, 100])
+        a.set_xlabel("Time (% of the limit)")
     axs[0].set_ylabel("Correct pieces (%)")
     axs[-1].legend(title="Agents", frameon=False, fontsize=6.3, title_fontsize=6.5, loc="upper left", bbox_to_anchor=(1.0, 1.02), handlelength=1.2, labelspacing=0.2)
     save(fig, "fig_progress")
-
+    print("final % by team:", {m: [round(100 * float(P[(m, n)][-1])) for n in teams if (m, n) in P] for m in ("gpt", "claude", "argon")})
 
 # ---------------- crowding on the jigsaw ----------------
 def fig_crowding():
@@ -516,12 +526,13 @@ def fig_gallery():
             rend.append(pad(white(draw_scene(m.studs, m.bricks, m.poses, m.colors, "front", m.layers, 1200)), 1.25))
     finally:
         ImageDraw.ImageDraw.text = text
-    fig = plt.figure(figsize=(TEXTW, 2.55))
-    gs = fig.add_gridspec(2, 10, height_ratios=[1, 0.82], hspace=0.22, wspace=0.20, left=0.0, right=1.0, top=0.99, bottom=0.05)
-    off = {0: 0, 1: 5 - len(designs)}  # half-slot offset that centres a shorter bottom row
-    for row, ims, names, border in ((0, pimgs, [n for _, n in pics], True), (1, rend, [d.capitalize() for d in designs], False)):
+    fig = plt.figure(figsize=(TEXTW, 3.05))
+    rows = (  # the four designs span the same width as the five pictures, so they are drawn larger
+        (fig.add_gridspec(1, len(pics), wspace=0.10, left=0.0, right=1.0, top=0.99, bottom=0.555), pimgs, [n for _, n in pics], True),
+        (fig.add_gridspec(1, len(designs), wspace=0.04, left=0.0, right=1.0, top=0.495, bottom=0.05), rend, [d.capitalize() for d in designs], False))
+    for gs, ims, names, border in rows:
         for k, (im, name) in enumerate(zip(ims, names)):
-            ax = fig.add_subplot(gs[row, off[row] + 2 * k: off[row] + 2 * k + 2])
+            ax = fig.add_subplot(gs[0, k])
             ax.imshow(np.asarray(im), interpolation="lanczos")
             ax.set_xticks([]); ax.set_yticks([])
             for sp in ax.spines.values():
@@ -532,27 +543,27 @@ def fig_gallery():
 
 # ---------------- time to half by team size, per jigsaw size ----------------
 def fig_time_by_size():
-    d = cache()
-    jig = d["jig"]
-    t50 = {k: reach(np.mean(v, axis=0), LIMIT2D[k[1]], 0.5) for k, v in jig.items()}
+    """Time to reach 50% correctness by team size, from the size-averaged jigsaw curves (time as a share of the limit),
+    one line per model with a dashed line for perfect scaling from one agent."""
+    P = jig_pooled(cache())
     teams = [1, 2, 4, 8, 16, 32]
-    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.75), gridspec_kw={"wspace": 0.3})
-    for a, size, lab in zip(axs, (6, 12, 18), ("36 pieces", "144 pieces", "324 pieces")):
-        for m in ("gpt", "claude", "argon"):
-            pts = [(n, t50[(m, size, n)] / 60) for n in teams if t50.get((m, size, n))]
-            if len(pts) < 2:
-                continue
-            a.plot([p[0] for p in pts], [p[1] for p in pts], marker="o", ms=2.8, lw=1.3, color=C[m], label=LABEL[m])
-            n0, t0 = pts[0]
-            a.plot([n0, 32], [t0, t0 * n0 / 32], ls=(0, (3, 3)), lw=0.7, color=C[m])
-        a.set_xscale("log", base=2); a.set_yscale("log")
-        a.set_xticks(teams); a.set_xticklabels([str(n) for n in teams]); a.minorticks_off()
-        a.set_title(lab); a.set_xlabel("Team size (agents)")
-    axs[0].set_yticks([0.1, 1, 10]); axs[0].set_yticklabels(["0.1", "1", "10"])
-    axs[1].set_yticks([1, 10, 50]); axs[1].set_yticklabels(["1", "10", "50"])
-    axs[2].set_yticks([5, 10, 50]); axs[2].set_yticklabels(["5", "10", "50"])
-    axs[0].set_ylabel("Minutes to place half")
-    axs[0].legend(frameon=False, fontsize=6.2, loc="lower left", handlelength=1.3, labelspacing=0.2)
+    fig, a = plt.subplots(figsize=(COLW, 2.0))
+    for m in ("gpt", "claude", "argon"):
+        pts = []
+        for n in teams:
+            if (m, n) in P:
+                y = P[(m, n)]; i = int(np.argmax(y >= 0.5))
+                if y[i] >= 0.5:
+                    pts.append((n, 100 * i / (len(y) - 1)))
+        a.plot([p[0] for p in pts], [p[1] for p in pts], marker="o", ms=3, lw=1.4, color=C[m], label=LABEL[m])
+        n0, t0 = pts[0]
+        a.plot([n0, 32], [t0, t0 * n0 / 32], ls=(0, (3, 3)), lw=0.8, color=C[m])
+        print(m, [(n, round(t, 1)) for n, t in pts])
+    a.set_xscale("log", base=2); a.set_yscale("log")
+    a.set_xticks(teams); a.set_xticklabels([str(n) for n in teams]); a.minorticks_off()
+    a.set_yticks([1, 3, 10, 30]); a.set_yticklabels(["1", "3", "10", "30"])
+    a.set_xlabel("Team size (agents)"); a.set_ylabel("Time to 50% correct (% of limit)")
+    a.legend(frameon=False, fontsize=6.4, loc="lower left", handlelength=1.3, labelspacing=0.2)
     save(fig, "fig_time_by_size")
 
 
