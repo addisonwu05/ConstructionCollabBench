@@ -198,14 +198,13 @@ def design_svg(sp, W=634, H=204):
     import math
     par = json.loads((ROOT / "runs/figures/design_parallelism.json").read_text())
     wf = {d: float(np.mean([par[f"{d}|{s}"]["workface"] for s in (36, 144, 324)])) for d in DESIGNS}
-    m = dict(l=210, r=24, t=12, b=46)
+    m = dict(l=96, r=24, t=12, b=46)
     pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
     x0, x1, y0, y1 = 16, 100, 0.4, 1.7
     X = lambda v: m["l"] + pw * (math.log(v) - math.log(x0)) / (math.log(x1) - math.log(x0))
     Y = lambda v: m["t"] + ph - ph * (v - y0) / (y1 - y0)
     s = [f'<svg width="{W}" height="{H}" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">']
-    for k, line in enumerate(("Speedup from", "4 to 16 agents", "in plain 3D")):
-        s.append(f'<text x="0" y="{m["t"] + ph / 2 - 16 + 22 * k:.1f}" font-size="19" text-anchor="start">{line}</text>')
+    s.append(f'<text transform="translate(28,{m["t"] + ph / 2:.1f}) rotate(-90)" font-size="18" text-anchor="middle">Speedup</text>')
     s.append(f'<line x1="{m["l"]}" y1="{m["t"]}" x2="{m["l"]}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
     s.append(f'<line x1="{m["l"]}" y1="{m["t"] + ph}" x2="{m["l"] + pw}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
     for v in (0.5, 1.0, 1.5):
@@ -214,7 +213,7 @@ def design_svg(sp, W=634, H=204):
     for v in (20, 40, 80):
         s.append(f'<line x1="{X(v):.1f}" y1="{m["t"] + ph}" x2="{X(v):.1f}" y2="{m["t"] + ph + 5}" stroke="#000"/>')
         s.append(f'<text x="{X(v):.1f}" y="{m["t"] + ph + 22}" font-size="17" text-anchor="middle">{v}</text>')
-    s.append(f'<text x="{m["l"] + pw / 2:.1f}" y="{H - 4}" font-size="18" text-anchor="middle">Perimeter per layer</text>')
+    s.append(f'<text x="{m["l"] + pw / 2:.1f}" y="{H - 4}" font-size="18" text-anchor="middle">Parallelizability</text>')
     order = sorted(DESIGNS, key=lambda d: wf[d])  # plain 3D only
     path = " ".join(f'{"M" if i == 0 else "L"}{X(wf[d]):.1f},{Y(sp[d][0]):.1f}' for i, d in enumerate(order))
     s.append(f'<path d="{path}" fill="none" stroke="#222" stroke-width="1.6"/>')
