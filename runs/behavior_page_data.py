@@ -50,7 +50,7 @@ J = defaultdict(dict)
 for j in ("gpt", "claude"):
     for f in (B / "judge" / j).glob("*.json"):
         d = json.loads(f.read_text())
-        if d["labels"]:
+        if d["labels"] and "-forest-" not in d["dir"]:  # the forest design is left out of all results
             J[d["game"]][j] = d
 both = {g: v for g, v in J.items() if len(v) == 2}
 
@@ -97,7 +97,7 @@ def model_of(g):
 def solo_retry_example():
     """A weighted game log where an agent fails alone on a brick kind, a teammate or they say it's heavy, and the
     same agent later tries that kind alone again."""
-    for f in sorted((B / "logs").glob("heavy__*.txt")):
+    for f in sorted(x for x in (B / "logs").glob("heavy__*.txt") if "-forest-" not in x.name):
         lines = f.read_text().splitlines()
         fails = defaultdict(list)
         for i, l in enumerate(lines):

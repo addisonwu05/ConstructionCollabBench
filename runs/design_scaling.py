@@ -4,16 +4,16 @@ import glob, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from multiprocessing import Pool
-from key_numbers import brick_curve, reach, LIMIT3D
+from key_numbers import brick_curve, reach, LIMIT3D, keep3d, DROP_DESIGNS
 
 ROOT = "/Users/addisonwu/Desktop/ConstructionCollabBench"
-D = ("pyramid", "tower", "castle", "forest", "village")
+D = tuple(x for x in ("pyramid", "tower", "castle", "forest", "village") if x not in DROP_DESIGNS)
 
 if __name__ == "__main__":
     jobs = []
     for m in ("gpt", "claude", "argon"):
-        jobs += [("plain", os.path.realpath(os.path.dirname(f))) for f in glob.glob(f"{ROOT}/runs/plain/{m}/*/runs/*/summary.json")]
-        jobs += [("weighted", os.path.realpath(os.path.dirname(f))) for f in glob.glob(f"{ROOT}/runs/heavy/{m}/*/runs/*/summary.json")]
+        jobs += [("plain", os.path.realpath(os.path.dirname(f))) for f in glob.glob(f"{ROOT}/runs/plain/{m}/*/runs/*/summary.json") if keep3d(os.path.dirname(f))]
+        jobs += [("weighted", os.path.realpath(os.path.dirname(f))) for f in glob.glob(f"{ROOT}/runs/heavy/{m}/*/runs/*/summary.json") if keep3d(os.path.dirname(f))]
     with Pool(6) as p:
         B = p.map(brick_curve, jobs, chunksize=4)
     for b, (t, _) in zip(B, jobs):

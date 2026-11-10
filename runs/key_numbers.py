@@ -22,6 +22,16 @@ TEAMS2D = [1, 2, 4, 8, 12, 16, 32]
 GRID = 2000
 
 
+# 3D designs left out of every result (user's decision, 2026-11-10): the forest.
+DROP_DESIGNS = ("forest",)
+
+
+def keep3d(path):
+    """False for runs of a dropped 3D design (run folders are named like ..._bricks-heavy25-forest-324_s0)."""
+    b = os.path.basename(str(path).rstrip("/"))
+    return not any(f"-{d}-" in b for d in DROP_DESIGNS)
+
+
 def jig_curve(r):
     T = LIMIT2D[int(r["size"])]
     grid = np.linspace(0, T, GRID)
@@ -134,8 +144,8 @@ def main():
     # ---------------- 3D ----------------
     jobs = []
     for m in ("gpt", "claude", "argon", "kimi"):
-        jobs += [("plain", os.path.realpath(os.path.dirname(f))) for f in glob.glob(f"{ROOT}/runs/plain/{m}/*/runs/*/summary.json")]
-        jobs += [("weighted", os.path.realpath(os.path.dirname(f))) for f in glob.glob(f"{ROOT}/runs/heavy/{m}/*/runs/*/summary.json")]
+        jobs += [("plain", os.path.realpath(os.path.dirname(f))) for f in glob.glob(f"{ROOT}/runs/plain/{m}/*/runs/*/summary.json") if keep3d(os.path.dirname(f))]
+        jobs += [("weighted", os.path.realpath(os.path.dirname(f))) for f in glob.glob(f"{ROOT}/runs/heavy/{m}/*/runs/*/summary.json") if keep3d(os.path.dirname(f))]
     with Pool(6) as pool:
         bricks = pool.map(brick_curve, jobs, chunksize=4)
     for b, (task, _) in zip(bricks, jobs):

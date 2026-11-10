@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "runs"))
 from ccb.puzzle import Puzzle  # noqa: E402
 from ccb.bricks import Model, footprint, Pose  # noqa: E402
 from ccb.brickdraw import draw_scene, BACKGROUND  # noqa: E402
-from key_numbers import reach, LIMIT2D  # noqa: E402
+from key_numbers import reach, LIMIT2D, LIMIT3D  # noqa: E402
 
 OUT = ROOT / "runs/figures/teaser"  # source stays in the code repo; only the PDF goes to Overleaf
 IMG = OUT / "img"
@@ -24,6 +24,7 @@ TMP = Path("/private/tmp/claude-501/-Users-addisonwu-Desktop-ConstructionCollabB
 LOGOS = Path("/Users/addisonwu/Desktop/final_dataset/data/figures/teaser/img/logos")
 RUN = ROOT / "runs/code/heavy_v1/runs/plain/claude/20261107-175850/runs/20261107-175857_bricks-castle-144_s0-1"  # Claude, castle, 144 bricks, 16 agents
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+DESIGNS = ("pyramid", "tower", "castle", "village")  # the forest is left out of all results
 
 
 def white(im, tol=10):
@@ -105,6 +106,10 @@ def assets():
     trim(white(draw_scene(mv.studs, mv.bricks, mv.poses, mv.colors, "front", mv.layers, 1600))).save(IMG / "village_box.png")
     for lg in ("openai", "claude", "gemini"):
         shutil.copyfile(LOGOS / f"{lg}.png", IMG / f"{lg}.png")
+    for dsg in DESIGNS:  # small renders for the design panel, all at 144 bricks
+        run = next(ROOT.glob(f"runs/plain/gpt/*/runs/*bricks-{dsg}-144_s0*"))
+        md = Model.from_json(json.loads((run / "model.json").read_text()))
+        trim(white(draw_scene(md.studs, md.bricks, md.poses, md.colors, "front", md.layers, 900))).save(IMG / f"d_{dsg}.png")
 
 
 def speedups():
@@ -164,6 +169,62 @@ def doubling_svg(dbl, W=1080, H=118):
     return "\n".join(s)
 
 
+def design_speedups():
+    """Speedup from 4 to 16 agents in time to 50% correctness per 3D design: pooled GPT/Claude/Argon mean curve per
+    size, averaged over sizes and over plain and weighted builds (the values of Fig. 3b, averaged)."""
+    d = pickle.loads((ROOT / "runs/figures/paper_cache.pkl").read_bytes())
+    B = [b for b in d["bricks"] if b["model"] in ("gpt", "claude", "argon")]
+    out = {}
+    for dsg in DESIGNS:
+        per_task = []
+        for task in ("plain", "weighted"):
+            v = []
+            for s in (36, 144, 324):
+                t = [reach(np.mean([b["y"] for b in B if b["task"] == task and b["design"] == dsg and b["size"] == s and b["team"] == n], axis=0), LIMIT3D[s], 0.5) for n in (4, 16)]
+                if t[0] and t[1]:
+                    v.append(t[0] / t[1])
+            per_task.append(float(np.mean(v)))
+        out[dsg] = (per_task[0], per_task[1], float(np.mean(per_task)))
+    return out
+
+
+def design_svg(sp, W=634, H=176):
+    """Plain 3D: speedup from 4 to 16 agents for each design, one bar per design coloured from red (least gain) to
+    green (most), the design images as x labels, and a dashed line at 1x (no gain)."""
+    import colorsys
+    m = dict(l=210, r=76, t=12, b=64)
+    pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
+    hi = 2.0
+    Y = lambda v: m["t"] + ph - ph * v / hi
+    vals = [sp[dsg][0] for dsg in DESIGNS]  # plain 3D: parallel work without lift coordination
+    lo_v, hi_v = min(vals), max(vals)
+    slot = pw / len(DESIGNS); bw = slot * 0.5
+    s = [f'<svg width="{W}" height="{H}" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">']
+    for k, line in enumerate(("Speedup from", "4 to 16 agents", "in 3D")):
+        s.append(f'<text x="0" y="{m["t"] + ph / 2 - 16 + 22 * k:.1f}" font-size="19" text-anchor="start">{line}</text>')
+    s.append(f'<line x1="{m["l"]}" y1="{m["t"]}" x2="{m["l"]}" y2="{Y(0):.1f}" stroke="#000" stroke-width="1"/>')
+    for v in (0, 1, 2):
+        s.append(f'<line x1="{m["l"] - 5}" y1="{Y(v):.1f}" x2="{m["l"]}" y2="{Y(v):.1f}" stroke="#000"/>')
+        s.append(f'<text x="{m["l"] - 9}" y="{Y(v) + 6:.1f}" font-size="17" text-anchor="end">{v}{"&#215;" if v else ""}</text>')
+    s.append(f'<line x1="{m["l"]}" y1="{Y(0):.1f}" x2="{m["l"] + pw}" y2="{Y(0):.1f}" stroke="#000" stroke-width="1"/>')
+    for i, (dsg, v) in enumerate(zip(DESIGNS, vals)):
+        cx = m["l"] + slot * (i + 0.5)
+        f = (v - lo_v) / (hi_v - lo_v)  # red for the least gain, green for the most
+        rgb = colorsys.hsv_to_rgb((135 * f) / 360, 0.58, 0.74)
+        col = "#%02x%02x%02x" % tuple(round(255 * c) for c in rgb)
+        s.append(f'<rect x="{cx - bw / 2:.1f}" y="{Y(v):.1f}" width="{bw:.1f}" height="{Y(0) - Y(v):.1f}" fill="{col}"/>')
+        if v < 1.15:  # a bar below the no-gain line carries its label inside, clear of the dashed line
+            s.append(f'<text x="{cx:.1f}" y="{Y(v) + 21:.1f}" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">{v:.1f}&#215;</text>')
+        else:
+            s.append(f'<rect x="{cx - 26:.1f}" y="{Y(v) - 25:.1f}" width="52" height="20" fill="#fff"/>')
+            s.append(f'<text x="{cx:.1f}" y="{Y(v) - 8:.1f}" font-size="18" font-weight="700" text-anchor="middle">{v:.1f}&#215;</text>')
+        s.append(f'<image href="img/d_{dsg}.png" x="{cx - 38:.1f}" y="{Y(0) + 5:.1f}" width="76" height="56" preserveAspectRatio="xMidYMid meet"/>')
+    s.append(f'<line x1="{m["l"]}" y1="{Y(1):.1f}" x2="{m["l"] + pw + 6}" y2="{Y(1):.1f}" stroke="#000" stroke-width="1.4" stroke-dasharray="6 4"/>')
+    s.append(f'<text x="{m["l"] + pw + 12}" y="{Y(1) + 6:.1f}" font-size="17" text-anchor="start">No gain</text>')
+    s.append("</svg>")
+    return "\n".join(s)
+
+
 def cost_chain():
     """Typical speed and cost of reaching 50% correctness relative to one agent, averaged over models and puzzle
     sizes (chained median doublings; runs/team_cost.py)."""
@@ -171,10 +232,10 @@ def cost_chain():
     return list(zip(c["teams"], c["speed"], c["cost"]))
 
 
-def cost_svg(chain, W=634, H=176):
+def cost_svg(chain, W=330, H=176):
     """Speed and cost relative to one agent, by team size: two lines on one log axis (both are multiples of one agent)."""
     import math
-    m = dict(l=52, r=122, t=36, b=46)
+    m = dict(l=46, r=104, t=36, b=46)
     pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
     X = lambda n: m["l"] + pw * math.log2(n) / 5
     Y = lambda v: m["t"] + ph - ph * math.log2(v) / 3
@@ -188,7 +249,7 @@ def cost_svg(chain, W=634, H=176):
         s.append(f'<line x1="{m["l"] - 5}" y1="{Y(v):.1f}" x2="{m["l"]}" y2="{Y(v):.1f}" stroke="#000"/>')
         s.append(f'<text x="{m["l"] - 9}" y="{Y(v) + 6:.1f}" font-size="17" text-anchor="end">{v}&#215;</text>')
     s.append(f'<text x="{m["l"] + pw / 2:.1f}" y="{H - 4}" font-size="18" text-anchor="middle">Team size (agents)</text>')
-    s.append(f'<text x="{m["l"] - 44}" y="18" font-size="18" text-anchor="start">Speed and cost to reach 50% correctness, relative to one agent</text>')
+    s.append(f'<text x="0" y="18" font-size="18" text-anchor="start">Speed and cost vs. one agent</text>')
     for key, col, name, dy in ((1, "#222222", "Speed", 22), (2, "#C44E52", "Cost", -6)):
         pts = [(n, row[key]) for n, *_ in chain for row in [next(r for r in chain if r[0] == n)]]
         path = " ".join(f'{"M" if i == 0 else "L"}{X(n):.1f},{Y(v):.1f}' for i, (n, v) in enumerate(pts))
@@ -283,7 +344,7 @@ def page(sp, dbl):
   .legend {{ display: flex; justify-content: center; gap: 24px; font-size: 17px; margin-top: 8px; }}
   .legend span {{ display: inline-flex; align-items: center; gap: 6px; }}
 </style></head><body><div id="fig">
-  <section class="top"><div class="left"><div class="examples">{tiles}</div><div class="cost">{cost_svg(cost_chain())}</div></div><div class="chart">{chart_svg(sp)}</div></section>
+  <section class="top"><div class="left"><div class="examples">{tiles}</div><div class="cost">{design_svg(design_speedups())}</div></div><div class="chart">{chart_svg(sp)}</div></section>
 
 </div>
 <script>

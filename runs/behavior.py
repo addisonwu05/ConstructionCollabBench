@@ -24,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "runs/behavior"
 sys.path.insert(0, str(ROOT / "runs"))
+from key_numbers import keep3d  # noqa: E402  (drops the forest design)
 MODELS = {"gpt-6.1-sol": "gpt", "claude-opus-5-5": "claude", "gemini-4-argon": "argon", "gemini/gemini-4-argon": "argon",
           "us.moonshotai.kimi-k3": "kimi", "global.moonshotai.kimi-k3": "kimi"}  # Kimi K3: 3D only
 SIZE = {6: 36, 12: 144, 18: 324}
@@ -43,8 +44,8 @@ def games():
         if r["model"] in MODELS and MODELS[r["model"]] != "kimi" and int(r["size"]) in SIZE and r["agents"] in ("4", "8", "16"):
             out.append(("jigsaw", os.path.realpath(ROOT / r["dir"])))
     for m in ("gpt", "claude", "argon", "kimi"):
-        out += [("plain", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/plain/{m}/*/runs/*/summary.json"))]
-        out += [("weighted", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/heavy/{m}/*/runs/*/summary.json"))]
+        out += [("plain", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/plain/{m}/*/runs/*/summary.json")) if keep3d(os.path.dirname(f))]
+        out += [("weighted", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/heavy/{m}/*/runs/*/summary.json")) if keep3d(os.path.dirname(f))]
     return sorted(out)
 
 

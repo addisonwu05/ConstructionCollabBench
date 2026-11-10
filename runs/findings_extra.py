@@ -11,7 +11,7 @@ import numpy as np
 ROOT = Path("/Users/addisonwu/Desktop/ConstructionCollabBench")
 sys.path.insert(0, str(ROOT / "runs"))
 sys.path.insert(0, str(ROOT / "runs/code/heavy_v1"))
-from key_numbers import jig_curve, brick_curve, reach, LIMIT2D, LIMIT3D, NAME  # noqa: E402
+from key_numbers import jig_curve, brick_curve, reach, LIMIT2D, LIMIT3D, NAME, keep3d, DROP_DESIGNS  # noqa: E402
 from ccb.bricks import Model, footprint  # noqa: E402
 
 M3 = ("gpt", "claude", "argon")
@@ -99,8 +99,8 @@ def main():
     rows = [r for r in csv.DictReader(open(ROOT / "runs/results.csv")) if r["model"] in NAME]
     bjobs = []
     for m in ("gpt", "claude", "argon", "kimi"):
-        bjobs += [("plain", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/plain/{m}/*/runs/*/summary.json"))]
-        bjobs += [("weighted", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/heavy/{m}/*/runs/*/summary.json"))]
+        bjobs += [("plain", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/plain/{m}/*/runs/*/summary.json")) if keep3d(os.path.dirname(f))]
+        bjobs += [("weighted", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/heavy/{m}/*/runs/*/summary.json")) if keep3d(os.path.dirname(f))]
     with Pool(6) as pool:
         B = pool.map(brick_final, bjobs, chunksize=4)
         J = pool.map(jig_final, rows, chunksize=8)
@@ -266,7 +266,7 @@ def main():
             pr = Counter(cells.values()); n_ = sum(pr.values())
             ent = -sum(v / n_ * math.log2(v / n_) for v in pr.values())
             seen[key] = dict(layers=m.layers, parts=comp, colours=len(pr), entropy=ent, studs_per_layer=len(cells) / m.layers, footprint=len(foot))
-    for d_ in ("pyramid", "tower", "castle", "forest", "village"):
+    for d_ in (x for x in ("pyramid", "tower", "castle", "forest", "village") if x not in DROP_DESIGNS):
         g = [b for b in B if b["design"] == d_ and b["model"] in M3]
         bits = ", ".join(f"{s}: {seen[(d_, s)]['layers']} layers, {seen[(d_, s)]['parts']} parts, footprint {seen[(d_, s)]['footprint']}, {seen[(d_, s)]['studs_per_layer']:.0f} studs/layer, colour entropy {seen[(d_, s)]['entropy']:.2f}" for s in (36, 324))
         p(f"  {d_:8} {bits}  | solved {100 * np.mean([b['solved'] for b in g]):.0f}%, final {100 * np.mean([b['right'] / b['total'] for b in g]):.0f}%")
@@ -285,7 +285,7 @@ def main():
     for j_ in ("gpt", "claude"):
         for f in (ROOT / "runs/behavior/judge" / j_).glob("*.json"):
             d = json.loads(f.read_text())
-            if d["labels"]:
+            if d["labels"] and keep3d(d["dir"]):
                 res[d["game"]][j_] = d
     gu = [(g, v) for g, v in res.items() if len(v) == 2 and all((x["labels"].get("stuck") or {}).get("gave_up") == "yes" for x in v.values())]
     p(f"gave up (both judges): {len(gu)} runs; their stall notes (Claude judge) and quotes:")

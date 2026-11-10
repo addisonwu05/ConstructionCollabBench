@@ -16,7 +16,7 @@ from PIL import Image
 
 ROOT = Path("/Users/addisonwu/Desktop/ConstructionCollabBench")
 sys.path.insert(0, str(ROOT / "runs"))
-from key_numbers import jig_curve, brick_curve, reach, LIMIT2D, LIMIT3D, NAME  # noqa: E402
+from key_numbers import jig_curve, brick_curve, reach, LIMIT2D, LIMIT3D, NAME, keep3d, DROP_DESIGNS  # noqa: E402
 
 OUT = ROOT / "paper/figs"
 CACHE = ROOT / "runs/figures/paper_cache.pkl"
@@ -47,13 +47,20 @@ def save(fig, name, **kw):
 
 
 def cache():
+    """Curves for every run; 3D runs of dropped designs (the forest) are left out here, so every figure skips them."""
+    d = _cache_all()
+    d["bricks"] = [b for b in d["bricks"] if b["design"] not in DROP_DESIGNS]
+    return d
+
+
+def _cache_all():
     if CACHE.exists():
         return pickle.loads(CACHE.read_bytes())
     rows = [r for r in csv.DictReader(open(ROOT / "runs/results.csv")) if r["model"] in NAME]
     jobs = []
     for m in ("gpt", "claude", "argon", "kimi"):
-        jobs += [("plain", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/plain/{m}/*/runs/*/summary.json"))]
-        jobs += [("weighted", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/heavy/{m}/*/runs/*/summary.json"))]
+        jobs += [("plain", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/plain/{m}/*/runs/*/summary.json")) if keep3d(os.path.dirname(f))]
+        jobs += [("weighted", os.path.realpath(os.path.dirname(f))) for f in glob.glob(str(ROOT / f"runs/heavy/{m}/*/runs/*/summary.json")) if keep3d(os.path.dirname(f))]
     with Pool(6) as pool:
         jy = pool.map(jig_curve, rows, chunksize=8)
         bc = pool.map(brick_curve, jobs, chunksize=4)
@@ -266,7 +273,7 @@ def fig3():
     a1.set_title("(a) 324-piece jigsaw"); grid(a1)
     a1.legend(frameon=False, loc="lower right", bbox_to_anchor=(1.0, 0.13), fontsize=6.3, handlelength=1.3, borderaxespad=0.1, labelspacing=0.25)
     # (b) speedup 4 -> 16 agents per design, plain vs weighted (time to 50%, GPT+Claude+Argon pooled, mean over sizes)
-    designs = ["pyramid", "tower", "castle", "forest", "village"]
+    designs = [x for x in ("pyramid", "tower", "castle", "forest", "village") if x not in DROP_DESIGNS]
     sp = {}
     for task in ("plain", "weighted"):
         for dsg in designs:
@@ -471,8 +478,8 @@ FIGS.update({"fig_progress": fig_progress, "fig_crowding": fig_crowding, "fig_we
 
 # ---------------- gallery of designs and pictures ----------------
 def fig_gallery():
-    """Top: the five jigsaw pictures. Bottom: the five 3D designs at 324 bricks. (The city photo is a licensed
-    stock image: fine for the confidential review copy, to be swapped or licensed before any public version.)"""
+    """Top: the five jigsaw pictures. Bottom: the 3D designs at 324 bricks (four: the forest is left out), centred
+    under the pictures."""
     sys.path.insert(0, str(ROOT / "runs/code/heavy_v1"))
     from ccb.bricks import Model
     from ccb.brickdraw import draw_scene, BACKGROUND
@@ -497,17 +504,18 @@ def fig_gallery():
 
     pics = [("landscape", "Landscape"), ("abstract", "Abstract"), ("tokyo", "City photo"), ("camo", "Camouflage"), ("splats", "Splats")]
     pimgs = [make_image(src, 800, 800, 0).convert("RGB") for src, _ in pics]
-    designs = ["pyramid", "tower", "castle", "forest", "village"]
+    designs = [x for x in ("pyramid", "tower", "castle", "forest", "village") if x not in DROP_DESIGNS]
     rend = []
     for dsg in designs:
         run = next(ROOT.glob(f"runs/plain/gpt/*/runs/*bricks-{dsg}-324_s0*"))
         m = Model.from_json(json.loads((Path(os.path.realpath(run)) / "model.json").read_text()))
         rend.append(pad(white(draw_scene(m.studs, m.bricks, m.poses, m.colors, "front", m.layers, 1200)), 1.25))
     fig = plt.figure(figsize=(TEXTW, 2.7))
-    gs = fig.add_gridspec(2, 5, height_ratios=[1, 0.82], hspace=0.22, wspace=0.10, left=0.0, right=1.0, top=0.99, bottom=0.05)
+    gs = fig.add_gridspec(2, 10, height_ratios=[1, 0.82], hspace=0.22, wspace=0.20, left=0.0, right=1.0, top=0.99, bottom=0.05)
+    off = {0: 0, 1: 5 - len(designs)}  # half-slot offset that centres a shorter bottom row
     for row, ims, names, border in ((0, pimgs, [n for _, n in pics], True), (1, rend, [d.capitalize() for d in designs], False)):
         for k, (im, name) in enumerate(zip(ims, names)):
-            ax = fig.add_subplot(gs[row, k])
+            ax = fig.add_subplot(gs[row, off[row] + 2 * k: off[row] + 2 * k + 2])
             ax.imshow(np.asarray(im), interpolation="lanczos")
             ax.set_xticks([]); ax.set_yticks([])
             for sp in ax.spines.values():

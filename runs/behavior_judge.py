@@ -258,6 +258,8 @@ def report():
     for j in JUDGES:
         for f in (OUT / "judge" / j).glob("*.json"):
             r = json.loads(f.read_text())
+            if not behavior.keep3d(r["dir"]):  # the forest design is left out of all results
+                continue
             res[r["game"]][j] = r
     meta = {gid(str(ROOT / r["dir"])): r for r in csv_rows()}
     out = [f"Games judged: " + ", ".join(f"{j} {sum(j in v for v in res.values())}" for j in JUDGES) + f"; both {sum(len(v) == 2 for v in res.values())}"]

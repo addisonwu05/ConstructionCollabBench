@@ -28,9 +28,9 @@ CARDS = [
                ("msg", "1:19", "Ben", "Bricks over 4 studs (like 2 and 4) need two people! ..."),
                ("evt", "2:21", "Ben", "place(brick 4) fails: too heavy for you alone")]),
     dict(head="#1f5a43", title="Planning on the whiteboard",
-         ctx="Weighted 3D, Kimi K3, forest of 324 bricks, 8 agents. The note is shortened.",
-         rows=[("note", "29:48", "Dev", "FINAL spec (count-verified: red 471=3x[6x6x3+4x4x3+1], lime 379, brown 243 ...). Trunk 3x3 brown: lime 5 layers, red 4. "
-                "Footprint -> trunk corner: Ada LIME B18:G23 -> D20; Ben RED Q18:V23 -> S20; ... Gus+Hana rove as lifters.")]),
+         ctx="Weighted 3D, Kimi K3, castle of 324 bricks, 16 agents. The note is shortened.",
+         rows=[("note", "18:46", "Dev", "#11 DEV'S VERIFIED SPEC (supersedes earlier notes; mirror-checked on box). FOOTPRINTS: 4 towers 4x4: C3:F6, S3:V6, C19:F22, S19:V22. ... "
+                "TEAMS (lift in pairs \u2014 only 1x1/1x2 lift solo): Lou+Ada BL tower; Eli+Fay FL; Hana+Dev FR; Mia+Ned BR ...")]),
 ]
 
 
