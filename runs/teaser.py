@@ -189,47 +189,39 @@ def design_speedups():
 
 
 def design_svg(sp, W=634, H=204):
-    """Plain 3D: speedup from 4 to 16 agents for each design, one bar per design coloured from red (least gain) to
-    green (most), the design images as x labels, and a dashed line at 1x (no gain)."""
-    import colorsys
-    m = dict(l=210, r=76, t=12, b=92)
+    """Plain 3D: measured speedup from 4 to 16 agents against a property of the design alone, the average number of
+    bricks that can be placed at once: total bricks over the fewest rounds that build the design when a brick needs
+    the bricks beneath it and bricks placed in the same round may not touch (critical-path parallelism with a
+    workspace rule; runs/design_parallelism.py, mean over sizes). Dots are designs, labelled with their images."""
+    par = json.loads((ROOT / "runs/figures/design_parallelism.json").read_text())
+    ideal = {d: float(np.mean([par[f"{d}|{s}"]["spaced_par"] for s in (36, 144, 324)])) for d in DESIGNS}
+    m = dict(l=210, r=24, t=12, b=46)
     pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
-    hi = 2.0
-    Y = lambda v: m["t"] + ph - ph * v / hi
-    order = sorted(DESIGNS, key=lambda d: sp[d][0])  # least to most gain, so the axis below reads left to right
-    vals = [sp[dsg][0] for dsg in order]  # plain 3D: parallel work without lift coordination
-    lo_v, hi_v = min(vals), max(vals)
-    slot = pw / len(DESIGNS); bw = slot * 0.5
+    x0, x1, y0, y1 = 2.0, 10.0, 0.4, 2.0
+    X = lambda v: m["l"] + pw * (v - x0) / (x1 - x0)
+    Y = lambda v: m["t"] + ph - ph * (v - y0) / (y1 - y0)
     s = [f'<svg width="{W}" height="{H}" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">']
     for k, line in enumerate(("Speedup from", "4 to 16 agents", "in 3D")):
         s.append(f'<text x="0" y="{m["t"] + ph / 2 - 16 + 22 * k:.1f}" font-size="19" text-anchor="start">{line}</text>')
-    s.append(f'<line x1="{m["l"]}" y1="{m["t"]}" x2="{m["l"]}" y2="{Y(0):.1f}" stroke="#000" stroke-width="1"/>')
-    for v in (0, 1, 2):
+    s.append(f'<line x1="{m["l"]}" y1="{m["t"]}" x2="{m["l"]}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
+    s.append(f'<line x1="{m["l"]}" y1="{m["t"] + ph}" x2="{m["l"] + pw}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
+    for v in (0.5, 1.0, 1.5, 2.0):
         s.append(f'<line x1="{m["l"] - 5}" y1="{Y(v):.1f}" x2="{m["l"]}" y2="{Y(v):.1f}" stroke="#000"/>')
-        s.append(f'<text x="{m["l"] - 9}" y="{Y(v) + 6:.1f}" font-size="17" text-anchor="end">{v}{"&#215;" if v else ""}</text>')
-    s.append(f'<line x1="{m["l"]}" y1="{Y(0):.1f}" x2="{m["l"] + pw}" y2="{Y(0):.1f}" stroke="#000" stroke-width="1"/>')
-    for i, (dsg, v) in enumerate(zip(order, vals)):
-        cx = m["l"] + slot * (i + 0.5)
-        f = (v - lo_v) / (hi_v - lo_v)  # red for the least gain, green for the most
-        rgb = colorsys.hsv_to_rgb((135 * f) / 360, 0.58, 0.74)
-        col = "#%02x%02x%02x" % tuple(round(255 * c) for c in rgb)
-        s.append(f'<rect x="{cx - bw / 2:.1f}" y="{Y(v):.1f}" width="{bw:.1f}" height="{Y(0) - Y(v):.1f}" fill="{col}"/>')
-        if v < 1.15:  # a bar below the no-gain line carries its label inside, clear of the dashed line
-            s.append(f'<text x="{cx:.1f}" y="{Y(v) + 21:.1f}" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">{v:.1f}&#215;</text>')
-        else:
-            s.append(f'<rect x="{cx - 26:.1f}" y="{Y(v) - 25:.1f}" width="52" height="20" fill="#fff"/>')
-            s.append(f'<text x="{cx:.1f}" y="{Y(v) - 8:.1f}" font-size="18" font-weight="700" text-anchor="middle">{v:.1f}&#215;</text>')
-        s.append(f'<image href="img/d_{dsg}.png" x="{cx - 38:.1f}" y="{Y(0) + 5:.1f}" width="76" height="56" preserveAspectRatio="xMidYMid meet"/>')
-    s.append(f'<line x1="{m["l"]}" y1="{Y(1):.1f}" x2="{m["l"] + pw + 6}" y2="{Y(1):.1f}" stroke="#000" stroke-width="1.4" stroke-dasharray="6 4"/>')
-    s.append(f'<text x="{m["l"] + pw + 12}" y="{Y(1) + 6:.1f}" font-size="17" text-anchor="start">No gain</text>')
-    ya = Y(0) + 70  # a quiet axis under the designs: from less to more parallel work
-    s.append(f'<line x1="{m["l"] + 8}" y1="{ya:.1f}" x2="{m["l"] + pw - 10}" y2="{ya:.1f}" stroke="#555" stroke-width="1.6"/>')
-    s.append(f'<path d="M{m["l"] + pw - 12},{ya - 5:.1f} L{m["l"] + pw},{ya:.1f} L{m["l"] + pw - 12},{ya + 5:.1f} Z" fill="#555"/>')
-    s.append(f'<text x="{m["l"] + 8}" y="{ya + 19:.1f}" font-size="16" fill="#333" text-anchor="start">Less parallel work</text>')
-    s.append(f'<text x="{m["l"] + pw}" y="{ya + 19:.1f}" font-size="16" fill="#333" text-anchor="end">More parallel work</text>')
+        s.append(f'<text x="{m["l"] - 9}" y="{Y(v) + 6:.1f}" font-size="17" text-anchor="end">{v:g}&#215;</text>')
+    for v in (2, 4, 6, 8, 10):
+        s.append(f'<line x1="{X(v):.1f}" y1="{m["t"] + ph}" x2="{X(v):.1f}" y2="{m["t"] + ph + 5}" stroke="#000"/>')
+        s.append(f'<text x="{X(v):.1f}" y="{m["t"] + ph + 22}" font-size="17" text-anchor="middle">{v}</text>')
+    s.append(f'<text x="{m["l"] + pw / 2:.1f}" y="{H - 4}" font-size="18" text-anchor="middle">Bricks that can be placed at once</text>')
+    s.append(f'<line x1="{m["l"]}" y1="{Y(1):.1f}" x2="{m["l"] + pw}" y2="{Y(1):.1f}" stroke="#000" stroke-width="1.4" stroke-dasharray="6 4"/>')
+    s.append(f'<text x="{m["l"] + pw - 2}" y="{Y(1) + 20:.1f}" font-size="16" text-anchor="end">No gain</text>')
+    lab = {"tower": (12, 6, "start"), "pyramid": (12, 6, "start"), "castle": (-12, 6, "end"), "village": (12, 6, "start")}
+    for dsg in DESIGNS:
+        x, y = X(ideal[dsg]), Y(sp[dsg][0])
+        dx, dy, anchor = lab[dsg]
+        s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="7" fill="#222"/>')
+        s.append(f'<text x="{x + dx:.1f}" y="{y + dy:.1f}" font-size="18" text-anchor="{anchor}">{dsg.capitalize()}</text>')
     s.append("</svg>")
     return "\n".join(s)
-
 
 def cost_chain():
     """Typical speed and cost of reaching 50% correctness relative to one agent, averaged over models and puzzle
