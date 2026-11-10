@@ -214,7 +214,7 @@ def design_svg(sp, W=634, H=204):
     for v in (20, 40, 80):
         s.append(f'<line x1="{X(v):.1f}" y1="{m["t"] + ph}" x2="{X(v):.1f}" y2="{m["t"] + ph + 5}" stroke="#000"/>')
         s.append(f'<text x="{X(v):.1f}" y="{m["t"] + ph + 22}" font-size="17" text-anchor="middle">{v}</text>')
-    s.append(f'<text x="{m["l"] + pw / 2:.1f}" y="{H - 4}" font-size="18" text-anchor="middle">Buildable edge per layer</text>')
+    s.append(f'<text x="{m["l"] + pw / 2:.1f}" y="{H - 4}" font-size="18" text-anchor="middle">Perimeter per layer</text>')
     s.append(f'<line x1="{m["l"]}" y1="{Y(1):.1f}" x2="{m["l"] + pw}" y2="{Y(1):.1f}" stroke="#000" stroke-width="1.4" stroke-dasharray="6 4"/>')
     s.append(f'<text x="{m["l"] + pw - 2}" y="{Y(1) + 20:.1f}" font-size="16" text-anchor="end">No gain</text>')
     order = sorted(DESIGNS, key=lambda d: wf[d])  # plain 3D only
