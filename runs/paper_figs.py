@@ -40,7 +40,7 @@ def save(fig, name, **kw):
     """Write to local scratch first, then copy into the paper (the Desktop is synced and writes can stall)."""
     import shutil
     OUT.mkdir(parents=True, exist_ok=True); TMP.mkdir(parents=True, exist_ok=True)
-    fig.savefig(TMP / f"{name}.pdf", bbox_inches="tight", pad_inches=kw.get("pad", 0.02), dpi=kw.get("dpi", 300))
+    fig.savefig(TMP / f"{name}.pdf", bbox_inches=None if kw.get("fixed") else "tight", pad_inches=kw.get("pad", 0.02), dpi=kw.get("dpi", 300))
     plt.close(fig)
     shutil.copyfile(TMP / f"{name}.pdf", OUT / f"{name}.pdf")
     print("wrote", OUT / f"{name}.pdf")
@@ -412,7 +412,8 @@ def fig_progress():
     P = jig_pooled(cache())
     teams = [1, 2, 4, 8, 16, 32]
     ramp = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c", "#08306b"]
-    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.55), sharey=True, gridspec_kw={"wspace": 0.12})
+    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.65), sharey=True)
+    fig.subplots_adjust(left=0.075, right=0.855, bottom=0.24, top=0.86, wspace=0.12)  # same panels as fig_time_by_size
     for a, m in zip(axs, ("gpt", "claude", "argon")):
         for n, col in zip(teams, ramp):
             if (m, n) in P:
@@ -422,7 +423,7 @@ def fig_progress():
         a.set_xlabel("Time (% of the limit)")
     axs[0].set_ylabel("Correct pieces (%)")
     axs[-1].legend(title="Agents", frameon=False, fontsize=6.3, title_fontsize=6.5, loc="upper left", bbox_to_anchor=(1.0, 1.02), handlelength=1.2, labelspacing=0.2)
-    save(fig, "fig_progress")
+    save(fig, "fig_progress", fixed=True)
     print("final % by team:", {m: [round(100 * float(P[(m, n)][-1])) for n in teams if (m, n) in P] for m in ("gpt", "claude", "argon")})
 
 # ---------------- crowding on the jigsaw ----------------
@@ -547,7 +548,8 @@ def fig_time_by_size():
     size-averaged jigsaw curves (time as a share of the limit); dashed line: perfect scaling from one agent."""
     P = jig_pooled(cache())
     teams = [1, 2, 4, 8, 16, 32]
-    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.55), sharey=True, gridspec_kw={"wspace": 0.12})
+    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.65), sharey=True)
+    fig.subplots_adjust(left=0.075, right=0.855, bottom=0.24, top=0.86, wspace=0.12)  # same panels as fig_progress
     for a, m in zip(axs, ("gpt", "claude", "argon")):
         pts = []
         for n in teams:
@@ -566,7 +568,7 @@ def fig_time_by_size():
     from matplotlib.lines import Line2D
     handles = [Line2D([], [], color="#333333", marker="o", ms=3, lw=1.5), Line2D([], [], color="black", ls=(0, (3, 3)), lw=0.9)]
     axs[-1].legend(handles, ["Measured", "Perfect scaling"], frameon=False, fontsize=6.3, loc="upper left", bbox_to_anchor=(1.0, 1.02), handlelength=1.6, labelspacing=0.3)
-    save(fig, "fig_time_by_size")
+    save(fig, "fig_time_by_size", fixed=True)
 
 
 FIGS.update({"fig_gallery": fig_gallery, "fig_time_by_size": fig_time_by_size})
