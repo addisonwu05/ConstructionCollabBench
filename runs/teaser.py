@@ -188,15 +188,16 @@ def design_speedups():
     return out
 
 
-def design_svg(sp, W=634, H=176):
+def design_svg(sp, W=634, H=204):
     """Plain 3D: speedup from 4 to 16 agents for each design, one bar per design coloured from red (least gain) to
     green (most), the design images as x labels, and a dashed line at 1x (no gain)."""
     import colorsys
-    m = dict(l=210, r=76, t=12, b=64)
+    m = dict(l=210, r=76, t=12, b=92)
     pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
     hi = 2.0
     Y = lambda v: m["t"] + ph - ph * v / hi
-    vals = [sp[dsg][0] for dsg in DESIGNS]  # plain 3D: parallel work without lift coordination
+    order = sorted(DESIGNS, key=lambda d: sp[d][0])  # least to most gain, so the axis below reads left to right
+    vals = [sp[dsg][0] for dsg in order]  # plain 3D: parallel work without lift coordination
     lo_v, hi_v = min(vals), max(vals)
     slot = pw / len(DESIGNS); bw = slot * 0.5
     s = [f'<svg width="{W}" height="{H}" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">']
@@ -207,7 +208,7 @@ def design_svg(sp, W=634, H=176):
         s.append(f'<line x1="{m["l"] - 5}" y1="{Y(v):.1f}" x2="{m["l"]}" y2="{Y(v):.1f}" stroke="#000"/>')
         s.append(f'<text x="{m["l"] - 9}" y="{Y(v) + 6:.1f}" font-size="17" text-anchor="end">{v}{"&#215;" if v else ""}</text>')
     s.append(f'<line x1="{m["l"]}" y1="{Y(0):.1f}" x2="{m["l"] + pw}" y2="{Y(0):.1f}" stroke="#000" stroke-width="1"/>')
-    for i, (dsg, v) in enumerate(zip(DESIGNS, vals)):
+    for i, (dsg, v) in enumerate(zip(order, vals)):
         cx = m["l"] + slot * (i + 0.5)
         f = (v - lo_v) / (hi_v - lo_v)  # red for the least gain, green for the most
         rgb = colorsys.hsv_to_rgb((135 * f) / 360, 0.58, 0.74)
@@ -221,6 +222,11 @@ def design_svg(sp, W=634, H=176):
         s.append(f'<image href="img/d_{dsg}.png" x="{cx - 38:.1f}" y="{Y(0) + 5:.1f}" width="76" height="56" preserveAspectRatio="xMidYMid meet"/>')
     s.append(f'<line x1="{m["l"]}" y1="{Y(1):.1f}" x2="{m["l"] + pw + 6}" y2="{Y(1):.1f}" stroke="#000" stroke-width="1.4" stroke-dasharray="6 4"/>')
     s.append(f'<text x="{m["l"] + pw + 12}" y="{Y(1) + 6:.1f}" font-size="17" text-anchor="start">No gain</text>')
+    ya = Y(0) + 70  # a quiet axis under the designs: from less to more parallel work
+    s.append(f'<line x1="{m["l"] + 8}" y1="{ya:.1f}" x2="{m["l"] + pw - 10}" y2="{ya:.1f}" stroke="#555" stroke-width="1.6"/>')
+    s.append(f'<path d="M{m["l"] + pw - 12},{ya - 5:.1f} L{m["l"] + pw},{ya:.1f} L{m["l"] + pw - 12},{ya + 5:.1f} Z" fill="#555"/>')
+    s.append(f'<text x="{m["l"] + 8}" y="{ya + 19:.1f}" font-size="16" fill="#333" text-anchor="start">Less parallel work</text>')
+    s.append(f'<text x="{m["l"] + pw}" y="{ya + 19:.1f}" font-size="16" fill="#333" text-anchor="end">More parallel work</text>')
     s.append("</svg>")
     return "\n".join(s)
 
@@ -262,7 +268,7 @@ def cost_svg(chain, W=330, H=176):
     return "\n".join(s)
 
 
-def chart_svg(sp, W=420, H=400):
+def chart_svg(sp, W=420, H=424):
     import math
     m = dict(l=58, r=46, t=14, b=46)
     pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
