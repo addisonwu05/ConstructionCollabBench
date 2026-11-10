@@ -259,9 +259,42 @@ def cost_svg(chain, W=330, H=176):
     return "\n".join(s)
 
 
-def chart_svg(sp, W=420, H=424):
+def team3d_svg(W=420, H=204):
+    """Speedup over a 4-agent team in 3D, plain against weighted: mean over designs and sizes of T(4)/T(n), where T is
+    the time the pooled GPT/Claude/Argon mean curve reaches 50% (runs/figures/teaser_team3d.json)."""
     import math
-    m = dict(l=58, r=46, t=14, b=46)
+    v = json.loads((ROOT / "runs/figures/teaser_team3d.json").read_text())
+    m = dict(l=62, r=140, t=12, b=46)
+    pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
+    X = lambda n: m["l"] + pw * (math.log2(n) - 2) / 2
+    y0, y1 = 0.9, 2.1
+    Y = lambda u: m["t"] + ph - ph * (u - y0) / (y1 - y0)
+    s = [f'<svg width="{W}" height="{H}" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">']
+    s.append(f'<line x1="{m["l"]}" y1="{m["t"]}" x2="{m["l"]}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
+    s.append(f'<line x1="{m["l"]}" y1="{m["t"] + ph}" x2="{m["l"] + pw}" y2="{m["t"] + ph}" stroke="#000" stroke-width="1"/>')
+    for u in (1.0, 1.5, 2.0):
+        s.append(f'<line x1="{m["l"] - 5}" y1="{Y(u):.1f}" x2="{m["l"]}" y2="{Y(u):.1f}" stroke="#000"/>')
+        s.append(f'<text x="{m["l"] - 9}" y="{Y(u) + 6:.1f}" font-size="17" text-anchor="end">{u:g}&#215;</text>')
+    for n in (4, 8, 16):
+        s.append(f'<line x1="{X(n):.1f}" y1="{m["t"] + ph}" x2="{X(n):.1f}" y2="{m["t"] + ph + 5}" stroke="#000"/>')
+        s.append(f'<text x="{X(n):.1f}" y="{m["t"] + ph + 22}" font-size="17" text-anchor="middle">{n}</text>')
+    s.append(f'<text x="{m["l"] + pw / 2:.1f}" y="{H - 4}" font-size="18" text-anchor="middle">Team size (agents)</text>')
+    s.append(f'<text transform="translate(16,{m["t"] + ph / 2:.1f}) rotate(-90)" font-size="18" text-anchor="middle">Speedup</text>')
+    for task, col, name in (("plain", "#222222", "Plain"), ("weighted", "#C44E52", "Weighted")):
+        pts = [(n, v[task][str(n)]) for n in (4, 8, 16)]
+        path = " ".join(f'{"M" if i == 0 else "L"}{X(n):.1f},{Y(u):.1f}' for i, (n, u) in enumerate(pts))
+        s.append(f'<path d="{path}" fill="none" stroke="{col}" stroke-width="3"/>')
+        for n, u in pts:
+            s.append(f'<circle cx="{X(n):.1f}" cy="{Y(u):.1f}" r="5" fill="{col}"/>')
+        n, u = pts[-1]
+        s.append(f'<text x="{X(n) + 12:.1f}" y="{Y(u) + 6:.1f}" font-size="18" fill="{col}">{name} {u:.1f}&#215;</text>')
+    s.append("</svg>")
+    return "\n".join(s)
+
+
+def chart_svg(sp, W=420, H=226):
+    import math
+    m = dict(l=58, r=84, t=14, b=46)
     pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
     X = lambda n: m["l"] + pw * math.log2(n) / 5
     Y = lambda v: m["t"] + ph - ph * math.log2(v) / 5
@@ -276,7 +309,7 @@ def chart_svg(sp, W=420, H=424):
         s.append(f'<line x1="{m["l"] - 5}" y1="{Y(n):.1f}" x2="{m["l"]}" y2="{Y(n):.1f}" stroke="#000"/>')
         s.append(f'<text x="{m["l"] - 9}" y="{Y(n) + 6:.1f}" font-size="17" text-anchor="end">{n}</text>')
     s.append(f'<text x="{m["l"] + pw / 2:.1f}" y="{H - 4}" font-size="18" text-anchor="middle">Team size (agents)</text>')
-    s.append(f'<text transform="translate(15,{m["t"] + ph / 2:.1f}) rotate(-90)" font-size="18" text-anchor="middle">Speedup over one agent</text>')
+    s.append(f'<text transform="translate(15,{m["t"] + ph / 2:.1f}) rotate(-90)" font-size="18" text-anchor="middle">Speedup</text>')
     s.append(f'<line x1="{X(1):.1f}" y1="{Y(1):.1f}" x2="{X(32):.1f}" y2="{Y(32):.1f}" stroke="#000" stroke-width="1.6" stroke-dasharray="7 5"/>')
     s.append(f'<text x="{X(9.0):.1f}" y="{Y(12.5):.1f}" font-size="17" text-anchor="end">Perfect scaling</text>')
     for mdl, pts in sp.items():
@@ -285,8 +318,8 @@ def chart_svg(sp, W=420, H=424):
         for n, v in pts:
             s.append(f'<circle cx="{X(n):.1f}" cy="{Y(v):.1f}" r="4" fill="{col[mdl]}"/>')
         n, v = pts[-1]
-        s.append(f'<image href="img/{logo[mdl]}.png" x="{X(n) + 8:.1f}" y="{Y(v) - 13:.1f}" width="26" height="26"/>')
-        s.append(f'<text x="{X(n) - 8:.1f}" y="{Y(v) + 24 if mdl != "gpt" else Y(v) - 10:.1f}" font-size="16" text-anchor="end">{v:.1f}&#215;</text>')
+        s.append(f'<image href="img/{logo[mdl]}.png" x="{X(n) + 9:.1f}" y="{Y(v) - 8:.1f}" width="16" height="16"/>')
+        s.append(f'<text x="{X(n) + 30:.1f}" y="{Y(v) + 5:.1f}" font-size="15" text-anchor="start">{v:.1f}&#215;</text>')
     s.append("</svg>")
     return "\n".join(s)
 
@@ -315,7 +348,7 @@ def page(sp, dbl):
   body {{ background: #fff; font-family: Arial, Helvetica, sans-serif; color: #000; font-size: 19px; line-height: 1.2; }}
   #fig {{ width: 1100px; background: #fff; padding: 4px 10px; }}
   .top {{ display: grid; grid-template-columns: 1fr 420px; column-gap: 26px; align-items: start; }}
-  .left .cost {{ margin-top: 14px; }}
+  .grid2 {{ display: grid; grid-template-columns: 1fr 420px; column-gap: 26px; row-gap: 10px; align-items: end; }}
   .examples {{ display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; }}
   .ex .pic {{ height: 172px; display: flex; align-items: center; justify-content: center; }}
   .ex .pic img {{ max-height: 100%; max-width: 100%; display: block; }}
@@ -341,7 +374,10 @@ def page(sp, dbl):
   .legend {{ display: flex; justify-content: center; gap: 24px; font-size: 17px; margin-top: 8px; }}
   .legend span {{ display: inline-flex; align-items: center; gap: 6px; }}
 </style></head><body><div id="fig">
-  <section class="top"><div class="left"><div class="examples">{tiles}</div><div class="cost">{design_svg(design_speedups())}</div></div><div class="chart">{chart_svg(sp)}</div></section>
+  <section class="grid2">
+    <div class="examples">{tiles}</div><div class="chart">{chart_svg(sp)}</div>
+    <div class="cost">{design_svg(design_speedups())}</div><div class="cost">{team3d_svg()}</div>
+  </section>
 
 </div>
 <script>
