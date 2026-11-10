@@ -101,6 +101,9 @@ def assets():
     # 3D: the castle (plain) and a weighted village from the same benchmark
     m = Model.from_json(json.loads((RUN / "model.json").read_text()))
     trim(white(draw_scene(m.studs, m.bricks, m.poses, m.colors, "front", m.layers, 1600))).save(IMG / "castle_box.png")
+    tow = next(ROOT.glob("runs/plain/gpt/*/runs/*bricks-tower-144_s0*"))  # the 3D bricks tile shows the tower
+    mt = Model.from_json(json.loads((tow / "model.json").read_text()))
+    trim(white(draw_scene(mt.studs, mt.bricks, mt.poses, mt.colors, "front", mt.layers, 1600))).save(IMG / "tower_box.png")
     vil = next(ROOT.glob("runs/heavy/gpt/*/runs/*heavy50-village-144_s0"))
     mv = Model.from_json(json.loads((vil / "model.json").read_text()))
     trim(white(draw_scene(mv.studs, mv.bricks, mv.poses, mv.colors, "front", mv.layers, 1600))).save(IMG / "village_box.png")
@@ -293,7 +296,7 @@ def chart_svg(sp, W=420, H=424):
 
 def page(sp, dbl):
     tasks = [("jigsaw_build.png", "#483e8c", "2D jigsaw", ["9 to 324 pieces", "Teams of 1 to 32 agents"]),
-             ("castle_box.png", "#1b76d2", "3D bricks", ["36 to 324 bricks", "Teams of 4 to 16 agents"]),
+             ("tower_box.png", "#1b76d2", "3D bricks", ["36 to 324 bricks", "Teams of 4 to 16 agents"]),
              ("village_box.png", "#dc8969", "Weighted 3D", ["Heavy bricks need", "2 to 4 agents to lift"])]
     tiles = "".join(f"""<div class="ex"><div class="pic"><img src="img/{img}"></div>
       <div class="cap"><b>{name}</b></div>
