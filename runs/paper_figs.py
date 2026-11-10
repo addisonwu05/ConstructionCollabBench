@@ -262,7 +262,7 @@ def table2():
 def fig3():
     d = cache()
     jig, B = d["jig"], d["bricks"]
-    fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(TEXTW, 1.8), gridspec_kw={"width_ratios": [1, 1.3, 1], "wspace": 0.36})
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.8), gridspec_kw={"wspace": 0.28})
     teams = [1, 2, 4, 8, 12, 16, 32]
     for m in ("gpt", "claude", "argon"):
         ns = [n for n in teams if (m, 18, n) in jig]
@@ -298,15 +298,6 @@ def fig3():
     a2.set_yticks([0.5, 1, 2, 4]); a2.set_yticklabels(["0.5$\\times$", "1$\\times$", "2$\\times$", "4$\\times$"]); a2.set_ylim(0.5, 4.3)
     a2.set_xlabel("Team size (agents)"); a2.set_ylabel("Speedup over 4 agents"); a2.set_title("(b) Structure speedup"); grid(a2)
     a2.legend(frameon=False, loc="upper left", fontsize=6.3, handlelength=1.4, borderaxespad=0.1, labelspacing=0.25)
-    # (c) progress over the time limit, plain vs weighted (GPT+Claude+Argon, all sizes and teams)
-    for task, col, lab in (("plain", "#1b76d2", "Plain"), ("weighted", "#dc8969", "Weighted")):
-        g = [b["y"] for b in B if b["task"] == task and b["model"] in ("gpt", "claude", "argon")]
-        y = 100 * np.mean(g, axis=0)
-        a3.plot(np.linspace(0, 100, len(y)), y, color=col, lw=1.5, label=lab)
-    a3.set_xlim(0, 100); a3.set_ylim(0, 100); a3.set_xticks([0, 25, 50, 75, 100]); a3.set_yticks([0, 25, 50, 75, 100])
-    a3.set_xlabel("Time (% of the limit)"); a3.set_ylabel("Correct studs (%)")
-    a3.set_title("(c) Structure progress over time"); grid(a3)
-    a3.legend(frameon=False, loc="lower right", fontsize=6.5, handlelength=1.4)
     save(fig, "fig3_scaling3d")
 
 
@@ -719,6 +710,27 @@ def fig_difficulty():
 
 
 FIGS["fig_difficulty"] = fig_difficulty
+
+
+# ---------------- supplement: structure progress over time, plain vs weighted ----------------
+def fig_progress3d():
+    """Mean share of correct studs over the time limit, plain vs weighted structures (GPT, Claude, Argon; all sizes and
+    teams). Formerly panel (c) of the main-text structure scaling figure."""
+    B = cache()["bricks"]
+    fig, a3 = plt.subplots(figsize=(COLW, 1.9))
+    # (c) progress over the time limit, plain vs weighted (GPT+Claude+Argon, all sizes and teams)
+    for task, col, lab in (("plain", "#1b76d2", "Plain"), ("weighted", "#dc8969", "Weighted")):
+        g = [b["y"] for b in B if b["task"] == task and b["model"] in ("gpt", "claude", "argon")]
+        y = 100 * np.mean(g, axis=0)
+        a3.plot(np.linspace(0, 100, len(y)), y, color=col, lw=1.5, label=lab)
+    a3.set_xlim(0, 100); a3.set_ylim(0, 100); a3.set_xticks([0, 25, 50, 75, 100]); a3.set_yticks([0, 25, 50, 75, 100])
+    a3.set_xlabel("Time (% of the limit)"); a3.set_ylabel("Correct studs (%)")
+    grid(a3)
+    a3.legend(frameon=False, loc="lower right", fontsize=6.5, handlelength=1.4)
+    save(fig, "app_progress3d")
+
+
+FIGS["app_progress3d"] = fig_progress3d
 
 
 if __name__ == "__main__":
