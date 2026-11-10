@@ -191,7 +191,7 @@ def design_speedups():
     return out
 
 
-def design_svg(sp, W=634, H=204):
+def design_svg(sp, W=634, H=192):
     """Speedup from 4 to 16 agents for each 3D design against its workface: the length of each layer's outline, in
     studs, averaged over layers and sizes (runs/design_parallelism.py). In bricklaying, how many masons can work at
     once is set by the length of wall they can work along. Filled dots: plain 3D; hollow: weighted 3D. Log x axis."""
@@ -259,7 +259,7 @@ def cost_svg(chain, W=330, H=176):
     return "\n".join(s)
 
 
-def team3d_svg(W=420, H=204):
+def team3d_svg(W=420, H=192):
     """Speedup over a 4-agent team in 3D, plain against weighted: mean over designs and sizes of T(4)/T(n), where T is
     the time the pooled GPT/Claude/Argon mean curve reaches 50% (runs/figures/teaser_team3d.json)."""
     import math
@@ -292,7 +292,7 @@ def team3d_svg(W=420, H=204):
     return "\n".join(s)
 
 
-def chart_svg(sp, W=420, H=226):
+def chart_svg(sp, W=420, H=212):
     import math
     m = dict(l=58, r=84, t=14, b=46)
     pw, ph = W - m["l"] - m["r"], H - m["t"] - m["b"]
@@ -350,7 +350,7 @@ def page(sp, dbl):
   .top {{ display: grid; grid-template-columns: 1fr 420px; column-gap: 26px; align-items: start; }}
   .grid2 {{ display: grid; grid-template-columns: 1fr 420px; column-gap: 26px; row-gap: 10px; align-items: end; }}
   .examples {{ display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; }}
-  .ex .pic {{ height: 172px; display: flex; align-items: center; justify-content: center; }}
+  .ex .pic {{ height: 160px; display: flex; align-items: center; justify-content: center; }}
   .ex .pic img {{ max-height: 100%; max-width: 100%; display: block; }}
   .ex .cap {{ margin-top: 8px; font-size: 20px; text-align: center; }}
   .ex .sub {{ margin-top: 2px; font-size: 18px; }}
