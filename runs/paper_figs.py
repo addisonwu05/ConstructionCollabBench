@@ -435,14 +435,14 @@ def fig_crowding():
                 placed += t.get("pieces_placed", 0); fails += sum(v for k, v in t.items() if k.startswith("failed_"))
                 am += float(sm["time_s"]) / 60 * n
             stats[(size, n)] = (placed / am, fails / max(1, placed))
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(COLW, 1.9), gridspec_kw={"wspace": 0.55})
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.75), gridspec_kw={"wspace": 0.25})
     for size, col, lab in ((12, "#1b76d2", "144 pieces"), (18, "#483e8c", "324 pieces")):
         a1.plot(teams, [stats[(size, n)][0] for n in teams], marker="o", ms=2.8, lw=1.3, color=col, label=lab)
         a2.plot(teams, [stats[(size, n)][1] for n in teams], marker="o", ms=2.8, lw=1.3, color=col, label=lab)
     for a in (a1, a2):
         a.set_xscale("log", base=2); a.set_xticks(teams); a.set_xticklabels([str(n) for n in teams]); a.minorticks_off(); a.set_xlabel("Team size")
-    a1.set_ylim(0, 2.0); a1.set_yticks([0, 1, 2]); a1.set_title("(a) Pieces placed per\nagent per minute", fontsize=7.5)
-    a2.set_ylim(0, 16); a2.set_yticks([0, 5, 10, 15]); a2.set_title("(b) Failed attempts\nper placed piece", fontsize=7.5)
+    a1.set_ylim(0, 2.0); a1.set_yticks([0, 1, 2]); a1.set_title("(a) Pieces placed per agent per minute", fontsize=8)
+    a2.set_ylim(0, 16); a2.set_yticks([0, 5, 10, 15]); a2.set_title("(b) Failed attempts per placed piece", fontsize=8)
     a1.legend(frameon=False, fontsize=6.2, loc="upper right", handlelength=1.2)
     save(fig, "fig_crowding")
     print({k: (round(v[0], 2), round(v[1], 1)) for k, v in stats.items()})
