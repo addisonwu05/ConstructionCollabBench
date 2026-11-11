@@ -750,6 +750,34 @@ def fig_progress3d():
 FIGS["app_progress3d"] = fig_progress3d
 
 
+# ---------------- repeated solo lifts of known-heavy bricks ----------------
+def fig_retries():
+    """Failed heavy lifts that were one agent trying alone again on a brick kind already known to be too heavy, split by
+    who tried: the same agent after it had seen its own failure, or a different agent (runs/behavior_page_data.py,
+    retry_split; weighted structures, forest excluded). Shares are of all failed heavy lifts of each model."""
+    D = json.loads((ROOT / "runs/behavior/page_data.json").read_text())["retry_split"]
+    ms = ["gpt", "claude", "argon", "kimi"]
+    same = [100 * D[m]["same_after"] / D[m]["fails"] for m in ms]
+    other = [100 * D[m]["other"] / D[m]["fails"] for m in ms]
+    fig, a = plt.subplots(figsize=(COLW, 1.75))
+    w = 0.36; xs = np.arange(len(ms))
+    a.bar(xs - w / 2, same, w, color="#C44E52", edgecolor="black", linewidth=0.5, label="Same agent, after seeing its own failure")
+    a.bar(xs + w / 2, other, w, color="#5B8DB8", edgecolor="black", linewidth=0.5, label="A different agent")
+    for x, v in zip(xs - w / 2, same):
+        a.text(x, v + 0.8, f"{v:.0f}", ha="center", va="bottom", fontsize=6.6)
+    for x, v in zip(xs + w / 2, other):
+        a.text(x, v + 0.8, f"{v:.0f}", ha="center", va="bottom", fontsize=6.6)
+    a.set_ylim(0, 27); a.set_yticks([0, 10, 20]); a.set_ylabel("Failed heavy lifts (%)")
+    logo_ticks(a, ms)
+    h, l = a.get_legend_handles_labels()
+    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.55, -0.1), ncol=2, frameon=False, fontsize=6.4, handlelength=1.1, columnspacing=1.2)
+    save(fig, "fig_retries")
+    print({m: (round(x, 1), round(y, 1)) for m, x, y in zip(ms, same, other)})
+
+
+FIGS["fig_retries"] = fig_retries
+
+
 if __name__ == "__main__":
     for name in sys.argv[1:] or FIGS:
         FIGS[name]()
