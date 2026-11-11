@@ -336,22 +336,23 @@ def fig4():
             am = float(r["minutes"]) * int(r["team"])
             w += float(r["words_per_agent_min"]) * am; m_ += float(r["msgs_per_agent_min"]) * am
         wpm[t] = w / m_
-    fig, axs = plt.subplots(1, 4, figsize=(TEXTW, 1.65), gridspec_kw={"width_ratios": [1.0, 1.05, 1.3, 1.3], "wspace": 0.45})
+    fig, axs = plt.subplots(2, 2, figsize=(TEXTW, 3.1), gridspec_kw={"wspace": 0.18, "hspace": 0.55})
+    axs = axs.ravel()  # two rows: (a) words, (b) time helping / (c) notes, (d) questions answered
     a = axs[0]
     ts = ["jigsaw", "plain", "weighted"]
     a.bar(range(3), [wpm[t] for t in ts], 0.62, color=[TASKC[t] for t in ts], edgecolor="black", linewidth=0.5)
     for i, t in enumerate(ts):
         a.text(i, wpm[t] + 0.8, f"{wpm[t]:.0f}", ha="center", va="bottom", fontsize=7)
-    a.set_xticks(range(3)); a.set_xticklabels(["Puzzles", "Plain", "Weighted"], fontsize=6.0)
-    a.set_ylim(0, 40); a.set_yticks([0, 10, 20, 30, 40]); a.set_title("(a) Words per message", fontsize=8)
+    a.set_xticks(range(3)); a.set_xticklabels(["Puzzles", "Plain 3D", "Weighted 3D"], fontsize=7)
+    a.set_ylim(0, 40); a.set_yticks([0, 10, 20, 30, 40]); a.set_title("(a) Words per message", fontsize=8.5)
     a = axs[1]
     ms = ["gpt", "claude", "argon", "kimi"]
     v = [D["standby"][m] for m in ms]
     a.bar(range(4), v, 0.62, color="#5b5b5b", edgecolor="black", linewidth=0.5)
     for i, x in enumerate(v):
         a.text(i, x + 1, f"{x:.0f}", ha="center", va="bottom", fontsize=7)
-    logo_ticks(a, ms)
-    a.set_ylim(0, 60); a.set_yticks([0, 20, 40, 60]); a.set_title("(b) Time helping (%)", fontsize=8)
+    logo_ticks(a, ms, y=-0.1, size_in=0.15)
+    a.set_ylim(0, 60); a.set_yticks([0, 20, 40, 60]); a.set_title("(b) Time helping (%)", fontsize=8.5)
     for a, key, title, ylim, ticks in ((axs[2], "notes", "(c) Notes per run", 14, [0, 5, 10]),
                                       (axs[3], "answered", "(d) Questions answered (%)", 100, [0, 50, 100])):
         w = 0.26
@@ -359,10 +360,10 @@ def fig4():
             xs = [i + (j - 1) * w for i in range(4)]
             vals = [D[key][m][t] if D[key][m].get(t) is not None else np.nan for m in ms]
             a.bar(xs, vals, w, color=TASKC[t], edgecolor="black", linewidth=0.4, label=TASKL[t])
-        logo_ticks(a, ms)
-        a.set_ylim(0, ylim); a.set_yticks(ticks); a.set_title(title, fontsize=8)
+        logo_ticks(a, ms, y=-0.1, size_in=0.15)
+        a.set_ylim(0, ylim); a.set_yticks(ticks); a.set_title(title, fontsize=8.5)
     h, l = axs[3].get_legend_handles_labels()
-    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.62, -0.15), ncol=3, frameon=False, fontsize=6.6, handlelength=1.2, columnspacing=1.4)
+    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.52, -0.02), ncol=3, frameon=False, fontsize=7, handlelength=1.2, columnspacing=1.6)
     save(fig, "fig4_behavior")
 
 
