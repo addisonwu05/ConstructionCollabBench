@@ -481,7 +481,7 @@ def fig_weights():
             pairs.append((b["level"], b["size"], b["team"], tw / tp))
     med = lambda sel: float(np.median([r for L, s_, t, r in pairs if sel(L, s_, t)]))
     levels = ((25, "#f2b8a0", "25% heavy bricks"), (50, "#c9603a", "50% heavy bricks"))
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(COLW, 1.85), gridspec_kw={"wspace": 0.32})
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.8), gridspec_kw={"wspace": 0.18})
     w = 0.36
     for a, groups, key, labs, title in ((a1, (4, 8, 16), 2, ["4", "8", "16"], "(a) By team size (agents)"),
                                         (a2, (36, 144, 324), 1, ["36", "144", "324"], "(b) By build size (bricks)")):
@@ -490,13 +490,13 @@ def fig_weights():
             xs = np.arange(3) + (j - 0.5) * w
             a.bar(xs, v, w, color=col, edgecolor="black", linewidth=0.5, label=lab)
             for x, y in zip(xs, v):
-                a.text(x, max(y, 1.0) + 0.04, f"{y:.1f}", ha="center", va="bottom", fontsize=6.0)  # above the dashed line
+                a.text(x, max(y, 1.0) + 0.04, f"{y:.1f}$\\times$", ha="center", va="bottom", fontsize=7)  # above the dashed line
         a.axhline(1, color="black", lw=0.8, ls=(0, (4, 3)))
         a.set_xticks(range(3)); a.set_xticklabels(labs); a.set_ylim(0, 2.15); a.set_yticks([0, 1, 2]); a.set_yticklabels(["0", "1$\\times$", "2$\\times$"])
-        a.set_title(title, fontsize=7.5)
-    a1.set_ylabel("Time to 50% correct,\nvs. no heavy bricks", fontsize=6.8)
+        a.set_title(title, fontsize=8.5)
+    a1.set_ylabel("Time to 50% correct,\nvs. no heavy bricks", fontsize=7.5)
     h, l = a1.get_legend_handles_labels()
-    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.53, 0.0), ncol=2, frameon=False, fontsize=6.4, handlelength=1.1, columnspacing=1.2)
+    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.52, 0.0), ncol=2, frameon=False, fontsize=7, handlelength=1.2, columnspacing=1.6)
     save(fig, "fig_weights")
     for L in (25, 50):
         print(L, "by team", [round(med(lambda L_, s_, t, n=n: L_ == L and t == n), 2) for n in (4, 8, 16)],
