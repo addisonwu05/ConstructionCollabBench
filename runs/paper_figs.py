@@ -22,6 +22,9 @@ OUT = ROOT / "paper/figs"
 CACHE = ROOT / "runs/figures/paper_cache.pkl"
 TEXTW, COLW = 6.875, 3.25  # CVPR text and column widths (inches)
 C = {"gpt": "#1b76d2", "claude": "#dc8969", "argon": "#483e8c", "flash": "#8c8c8c", "kimi": "#2e8b57"}
+# Paper-wide palette: each color means one thing. Models use the lab guide colors above; tasks and conditions use
+# black / red / gray, matching the teaser; ordered quantities use one gray-to-black ramp.
+PLAIN, WEIGHTED, HEAVY25, PUZZLE = "#222222", "#C44E52", "#e39a9c", "#a6a6a6"
 LABEL = {"gpt": "GPT 6.1 Sol", "claude": "Claude Opus 5.5", "argon": "Gemini 4 Argon", "flash": "Gemini 3.8 Flash", "kimi": "Kimi K3"}
 plt.rcParams.update({"font.family": "Arial", "font.size": 8, "axes.titlesize": 8.5, "axes.labelsize": 8, "xtick.labelsize": 7.5,
                      "ytick.labelsize": 7.5, "legend.fontsize": 7.5, "axes.linewidth": 0.6, "xtick.major.width": 0.6,
@@ -276,7 +279,7 @@ def fig3():
     #     designs (band); per design, the mean over sizes of T(4)/T(n) on the pooled GPT/Claude/Argon curves
     designs = [x for x in ("pyramid", "tower", "castle", "forest", "village") if x not in DROP_DESIGNS]
     T3 = [4, 8, 16]
-    for task, col, lab in (("plain", "#1b76d2", "Plain"), ("weighted", "#dc8969", "Weighted")):
+    for task, col, lab in (("plain", PLAIN, "Plain"), ("weighted", WEIGHTED, "Weighted")):
         per = []
         for dsg in designs:
             row = [1.0]
@@ -304,7 +307,7 @@ FIGS.update({"table2": table2, "fig3": fig3})
 
 
 # ---------------- Figure 4: talk and model habits ----------------
-TASKC = {"jigsaw": "#483e8c", "plain": "#1b76d2", "weighted": "#dc8969"}
+TASKC = {"jigsaw": PUZZLE, "plain": PLAIN, "weighted": WEIGHTED}
 TASKL = {"jigsaw": "Puzzles", "plain": "Plain 3D structures", "weighted": "Weighted 3D structures"}
 
 
@@ -347,7 +350,7 @@ def fig4():
     a = axs[1]
     ms = ["gpt", "claude", "argon", "kimi"]
     v = [D["standby"][m] for m in ms]
-    a.bar(range(4), v, 0.62, color="#5b5b5b", edgecolor="black", linewidth=0.5)
+    a.bar(range(4), v, 0.62, color=[C[m] for m in ms], edgecolor="black", linewidth=0.5)
     for i, x in enumerate(v):
         a.text(i, x + 1, f"{x:.0f}", ha="center", va="bottom", fontsize=7)
     logo_ticks(a, ms)
@@ -420,7 +423,7 @@ def fig_progress():
     """Progress on jigsaws: mean correctness over time by team size for each model, averaged over puzzle sizes."""
     P = jig_pooled(cache())
     teams = [1, 2, 4, 8, 16, 32]
-    ramp = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c", "#08306b"]
+    ramp = ["#c4c4c4", "#a0a0a0", "#7c7c7c", "#585858", "#333333", "#000000"]
     fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.9), sharey=True)
     fig.subplots_adjust(left=0.075, right=0.985, bottom=0.33, top=0.88, wspace=0.12)  # same panels as fig_time_by_size
     for a, m in zip(axs, ("gpt", "claude", "argon")):
@@ -452,7 +455,7 @@ def fig_crowding():
                 am += float(sm["time_s"]) / 60 * n
             stats[(size, n)] = (placed / am, fails / max(1, placed))
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.75), gridspec_kw={"wspace": 0.25})
-    for size, col, lab in ((12, "#1b76d2", "144 pieces"), (18, "#483e8c", "324 pieces")):
+    for size, col, lab in ((12, "#9e9e9e", "144 pieces"), (18, "#222222", "324 pieces")):
         a1.plot(teams, [stats[(size, n)][0] for n in teams], marker="o", ms=2.8, lw=1.3, color=col, label=lab)
         a2.plot(teams, [stats[(size, n)][1] for n in teams], marker="o", ms=2.8, lw=1.3, color=col, label=lab)
     for a in (a1, a2):
@@ -480,7 +483,7 @@ def fig_weights():
         if tp and tw:
             pairs.append((b["level"], b["size"], b["team"], tw / tp))
     med = lambda sel: float(np.median([r for L, s_, t, r in pairs if sel(L, s_, t)]))
-    levels = ((25, "#e8a080", "25% heavy bricks"), (50, "#b5482a", "50% heavy bricks"))
+    levels = ((25, HEAVY25, "25% heavy bricks"), (50, WEIGHTED, "50% heavy bricks"))
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.8), gridspec_kw={"wspace": 0.18})
     for a, groups, key, title, xlab in ((a1, (4, 8, 16), 2, "(a) By team size", "Team size (agents)"),
                                         (a2, (36, 144, 324), 1, "(b) By build size", "Build size (bricks)")):
@@ -489,7 +492,7 @@ def fig_weights():
             v = [med(lambda L_, s_, t, g=g: L_ == L and (t if key == 2 else s_) == g) for g in groups]
             a.plot(xs, v, marker="o", ms=5, lw=1.8, color=col, label=lab, zorder=3)
             for x, y in zip(xs, v):  # 50% labels above the dots, 25% labels below
-                a.text(x, y + 0.06 if L == 50 else y - 0.06, f"{y:.1f}$\\times$", ha="center", va="bottom" if L == 50 else "top", fontsize=7, color=col)
+                a.text(x, y + 0.06 if L == 50 else y - 0.06, f"{y:.1f}$\\times$", ha="center", va="bottom" if L == 50 else "top", fontsize=7, color="#222222")
         a.set_xticks(xs); a.set_xticklabels([str(g) for g in groups]); a.set_xlim(-0.3, 2.45)
         a.set_ylim(0.7, 2.1); a.set_yticks([1, 1.5, 2]); a.set_yticklabels(["1$\\times$", "1.5$\\times$", "2$\\times$"])
         a.set_title(title, fontsize=8.5); a.set_xlabel(xlab)
@@ -594,7 +597,7 @@ FIGS.update({"fig_gallery": fig_gallery, "fig_time_by_size": fig_time_by_size})
 
 
 # ---------------- appendix: progress curves for every setting ----------------
-RAMP = {1: "#c6dbef", 2: "#9ecae1", 4: "#6baed6", 8: "#3182bd", 12: "#2171b5", 16: "#08519c", 32: "#08306b"}
+RAMP = {1: "#c8c8c8", 2: "#a8a8a8", 4: "#888888", 8: "#686868", 12: "#484848", 16: "#262626", 32: "#000000"}
 
 
 def fig_app_jigsaw():
@@ -725,7 +728,7 @@ def fig_difficulty():
     ty = [float(np.median([c[k] / np.mean(list(c.values())) for c in cells.values() if len(c) == 5])) for k, _ in pics]
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.75), gridspec_kw={"wspace": 0.28})
     a3 = None
-    for a, xs, ys, names, col in ((a1, px, py, [n for _, n in pics], "#483e8c"), (a2, sx, sy, [d_.capitalize() for d_ in designs], "#1b76d2")):
+    for a, xs, ys, names, col in ((a1, px, py, [n for _, n in pics], "#222222"), (a2, sx, sy, [d_.capitalize() for d_ in designs], "#222222")):
         k, c0 = np.polyfit(xs, ys, 1)
         xr = np.linspace(min(xs), max(xs), 50)
         a.plot(xr, k * xr + c0, ls=(0, (3, 3)), lw=0.8, color="#777777", zorder=1)
@@ -755,7 +758,7 @@ def fig_progress3d():
     B = cache()["bricks"]
     fig, a3 = plt.subplots(figsize=(COLW, 1.9))
     # (c) progress over the time limit, plain vs weighted (GPT+Claude+Argon, all sizes and teams)
-    for task, col, lab in (("plain", "#1b76d2", "Plain"), ("weighted", "#dc8969", "Weighted")):
+    for task, col, lab in (("plain", PLAIN, "Plain"), ("weighted", WEIGHTED, "Weighted")):
         g = [b["y"] for b in B if b["task"] == task and b["model"] in ("gpt", "claude", "argon")]
         y = 100 * np.mean(g, axis=0)
         a3.plot(np.linspace(0, 100, len(y)), y, color=col, lw=1.5, label=lab)
@@ -781,7 +784,7 @@ def fig_retries():
     fig, a = plt.subplots(figsize=(TEXTW, 1.75))
     w = 0.32; xs = np.arange(len(ms))
     a.bar(xs - w / 2, same, w, color="#C44E52", edgecolor="black", linewidth=0.5, label="Same agent, after seeing its own failure")
-    a.bar(xs + w / 2, other, w, color="#5B8DB8", edgecolor="black", linewidth=0.5, label="A different agent")
+    a.bar(xs + w / 2, other, w, color="#bdbdbd", edgecolor="black", linewidth=0.5, label="A different agent")
     for x, v in zip(xs - w / 2, same):
         a.text(x, v + 0.8, f"{v:.0f}", ha="center", va="bottom", fontsize=7.5)
     for x, v in zip(xs + w / 2, other):
