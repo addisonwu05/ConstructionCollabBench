@@ -336,7 +336,7 @@ def fig4():
             am = float(r["minutes"]) * int(r["team"])
             w += float(r["words_per_agent_min"]) * am; m_ += float(r["msgs_per_agent_min"]) * am
         wpm[t] = w / m_
-    fig, axs = plt.subplots(2, 2, figsize=(TEXTW, 2.4), gridspec_kw={"wspace": 0.18, "hspace": 0.66})
+    fig, axs = plt.subplots(2, 2, figsize=(TEXTW, 2.25), gridspec_kw={"wspace": 0.18, "hspace": 0.7})
     axs = axs.ravel()  # two rows: (a) words, (b) time helping / (c) notes, (d) questions answered
     a = axs[0]
     ts = ["jigsaw", "plain", "weighted"]
@@ -482,7 +482,7 @@ def fig_weights():
             pairs.append((b["level"], b["size"], b["team"], tw / tp))
     med = lambda sel: float(np.median([r for L, s_, t, r in pairs if sel(L, s_, t)]))
     levels = ((25, "#e8a080", "25% heavy bricks"), (50, "#b5482a", "50% heavy bricks"))
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.55), gridspec_kw={"wspace": 0.18})
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.4), gridspec_kw={"wspace": 0.18})
     for a, groups, key, title, xlab in ((a1, (4, 8, 16), 2, "(a) By team size", "Team size (agents)"),
                                         (a2, (36, 144, 324), 1, "(b) By build size", "Build size (bricks)")):
         xs = np.arange(3)
@@ -778,7 +778,7 @@ def fig_retries():
     D = json.loads((ROOT / "runs/behavior/page_data.json").read_text())["retry_split"]
     ms = ["gpt", "claude", "argon", "kimi"]
     same = [100 * D[m]["same_after"] / D[m]["fails"] for m in ms]
-    fig, a = plt.subplots(figsize=(COLW, 1.6))
+    fig, a = plt.subplots(figsize=(COLW, 1.35))
     xs = np.arange(len(ms))
     a.bar(xs, same, 0.58, color="#C44E52", edgecolor="black", linewidth=0.5)
     for x, v in zip(xs, same):
