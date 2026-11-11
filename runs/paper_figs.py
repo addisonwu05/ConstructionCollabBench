@@ -485,11 +485,6 @@ def fig_weights():
     for a, groups, key, title, xlab in ((a1, (4, 8, 16), 2, "(a) By team size", "Team size (agents)"),
                                         (a2, (36, 144, 324), 1, "(b) By build size", "Build size (bricks)")):
         xs = np.arange(3)
-        a.axhline(1, color="black", lw=0.8, ls=(0, (4, 3)))
-        if key == 2:  # free space: left of panel (a), right of panel (b)
-            a.text(-0.27, 0.985, "No slowdown", ha="left", va="top", fontsize=6.6, color="#444444")
-        else:
-            a.text(2.42, 0.985, "No slowdown", ha="right", va="top", fontsize=6.6, color="#444444")
         for L, col, lab in levels:
             v = [med(lambda L_, s_, t, g=g: L_ == L and (t if key == 2 else s_) == g) for g in groups]
             a.plot(xs, v, marker="o", ms=5, lw=1.8, color=col, label=lab, zorder=3)
