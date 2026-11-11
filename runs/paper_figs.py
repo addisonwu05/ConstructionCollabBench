@@ -336,7 +336,7 @@ def fig4():
             am = float(r["minutes"]) * int(r["team"])
             w += float(r["words_per_agent_min"]) * am; m_ += float(r["msgs_per_agent_min"]) * am
         wpm[t] = w / m_
-    fig, axs = plt.subplots(2, 2, figsize=(TEXTW, 3.1), gridspec_kw={"wspace": 0.18, "hspace": 0.55})
+    fig, axs = plt.subplots(2, 2, figsize=(TEXTW, 2.4), gridspec_kw={"wspace": 0.18, "hspace": 0.66})
     axs = axs.ravel()  # two rows: (a) words, (b) time helping / (c) notes, (d) questions answered
     a = axs[0]
     ts = ["jigsaw", "plain", "weighted"]
@@ -422,8 +422,8 @@ def fig_progress():
     P = jig_pooled(cache())
     teams = [1, 2, 4, 8, 16, 32]
     ramp = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c", "#08306b"]
-    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.9), sharey=True)
-    fig.subplots_adjust(left=0.075, right=0.985, bottom=0.33, top=0.88, wspace=0.12)  # same panels as fig_time_by_size
+    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.6), sharey=True)
+    fig.subplots_adjust(left=0.075, right=0.985, bottom=0.38, top=0.86, wspace=0.12)  # same panels as fig_time_by_size
     for a, m in zip(axs, ("gpt", "claude", "argon")):
         for n, col in zip(teams, ramp):
             if (m, n) in P:
@@ -482,7 +482,7 @@ def fig_weights():
             pairs.append((b["level"], b["size"], b["team"], tw / tp))
     med = lambda sel: float(np.median([r for L, s_, t, r in pairs if sel(L, s_, t)]))
     levels = ((25, "#e8a080", "25% heavy bricks"), (50, "#b5482a", "50% heavy bricks"))
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.8), gridspec_kw={"wspace": 0.18})
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.55), gridspec_kw={"wspace": 0.18})
     for a, groups, key, title, xlab in ((a1, (4, 8, 16), 2, "(a) By team size", "Team size (agents)"),
                                         (a2, (36, 144, 324), 1, "(b) By build size", "Build size (bricks)")):
         xs = np.arange(3)
@@ -567,8 +567,8 @@ def fig_time_by_size():
     size-averaged jigsaw curves (time as a share of the limit); dashed line: linear scaling from one agent."""
     P = jig_pooled(cache())
     teams = [1, 2, 4, 8, 16, 32]
-    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.9), sharey=True)
-    fig.subplots_adjust(left=0.075, right=0.985, bottom=0.33, top=0.88, wspace=0.12)  # same panels as fig_progress
+    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.6), sharey=True)
+    fig.subplots_adjust(left=0.075, right=0.985, bottom=0.38, top=0.86, wspace=0.12)  # same panels as fig_progress
     for a, m in zip(axs, ("gpt", "claude", "argon")):
         pts = []
         for n in teams:
@@ -724,7 +724,7 @@ def fig_difficulty():
         t = float(r["time_to_solve_s"]) if r["complete"] == "True" else LIMIT2D[int(r["size"])]
         cells.setdefault((r["model"], r["size"], r["agents"]), {})[r["board"]] = t
     ty = [float(np.median([c[k] / np.mean(list(c.values())) for c in cells.values() if len(c) == 5])) for k, _ in pics]
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.75), gridspec_kw={"wspace": 0.28})
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.5), gridspec_kw={"wspace": 0.28})
     a3 = None
     for a, xs, ys, names, col in ((a1, px, py, [n for _, n in pics], "#483e8c"), (a2, sx, sy, [d_.capitalize() for d_ in designs], "#1b76d2")):
         k, c0 = np.polyfit(xs, ys, 1)
@@ -800,8 +800,8 @@ def fig_jig_by_size():
     teams = [1, 2, 4, 8, 16, 32]
     ramp = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c", "#08306b"]
     sizes = (3, 6, 12, 18)
-    fig, axs = plt.subplots(2, 4, figsize=(TEXTW, 3.55))
-    fig.subplots_adjust(left=0.075, right=0.99, bottom=0.17, top=0.87, wspace=0.32, hspace=0.62)
+    fig, axs = plt.subplots(2, 4, figsize=(TEXTW, 2.45))
+    fig.subplots_adjust(left=0.075, right=0.99, bottom=0.21, top=0.84, wspace=0.32, hspace=0.9)
     for j, sz in enumerate(sizes):
         T = LIMIT2D[sz] / 60
         a = axs[0, j]
@@ -842,6 +842,67 @@ def fig_jig_by_size():
 
 
 FIGS["fig_jig_by_size"] = fig_jig_by_size
+
+
+# ---------------- team scaling by task size (Figure 7 split by size) ----------------
+def fig_scaling_by_size():
+    """Figure 7 split by size. Top: final correctness by team size on each puzzle size, per model. Bottom: speedup over
+    4 agents (time to 50% correct) on each 3D structure size, plain vs weighted; per design T(4)/T(n) on the pooled
+    GPT/Claude/Argon curves, then the mean over designs."""
+    import matplotlib.gridspec as gridspec
+    d = cache(); jig, B = d["jig"], d["bricks"]
+    designs = [x for x in ("pyramid", "tower", "castle", "forest", "village") if x not in DROP_DESIGNS]
+    fig = plt.figure(figsize=(TEXTW, 2.3))
+    top = gridspec.GridSpec(1, 4, left=0.095, right=0.99, top=0.82, bottom=0.62, wspace=0.32)
+    bot = gridspec.GridSpec(1, 3, left=0.095, right=0.99, top=0.43, bottom=0.21, wspace=0.28)
+    teams = [1, 2, 4, 8, 12, 16, 32]
+    for j, sz in enumerate((3, 6, 12, 18)):
+        a = fig.add_subplot(top[0, j])
+        for m in ("gpt", "claude", "argon"):
+            ns = [n for n in teams if (m, sz, n) in jig]
+            a.plot(ns, [100 * np.mean(jig[(m, sz, n)], axis=0)[-1] for n in ns], marker="o", ms=2.4, lw=1.2, color=C[m], label=LABEL[m])
+        a.set_xscale("log", base=2); a.set_xticks([1, 4, 16, 32]); a.set_xticklabels(["1", "4", "16", "32"], fontsize=6.5); a.minorticks_off()
+        a.set_ylim(0, 105); a.set_yticks([0, 50, 100]); a.set_title(f"{sz * sz} pieces", fontsize=8.5)
+        if j == 0:
+            a.set_ylabel("Correct pieces\nat the end (%)", fontsize=7.5)
+            h1, l1 = a.get_legend_handles_labels()
+    T3 = [4, 8, 16]
+    for j, size in enumerate((36, 144, 324)):
+        a = fig.add_subplot(bot[0, j])
+        ends = {}
+        for task, col, lab in (("plain", "#1b76d2", "Plain"), ("weighted", "#dc8969", "Weighted")):
+            per = []
+            for dsg in designs:
+                pool = lambda k: np.mean([b["y"] for b in B if b["task"] == task and b["model"] in ("gpt", "claude", "argon") and b["design"] == dsg and b["size"] == size and b["team"] == k], axis=0)
+                t4 = reach(pool(4), LIMIT3D[size], 0.5)
+                row = [1.0]
+                for n in (8, 16):
+                    tn = reach(pool(n), LIMIT3D[size], 0.5)
+                    row.append(t4 / tn if (t4 and tn) else np.nan)
+                per.append(row)
+            y = np.nanmean(np.array(per), axis=0)
+            a.plot(T3, y, marker="o", ms=3, lw=1.5, color=col, label=lab)
+            ends[task] = y[-1]
+        gap = ends["weighted"] - ends["plain"]
+        nudge = max(0.0, (0.5 - abs(gap)) / 2)  # keep the two end labels apart when the lines end close together
+        for task, col in (("plain", "#1b76d2"), ("weighted", "#dc8969")):
+            yy = ends[task] + (nudge if (task == "weighted") == (gap >= 0) else -nudge)
+            a.text(16 * 1.08, yy, f"{ends[task]:.2f}$\\times$", va="center", ha="left", fontsize=6.8, color=col)
+            print(size, task, y.round(2))
+        a.set_xscale("log", base=2); a.set_xticks(T3); a.set_xticklabels(["4", "8", "16"]); a.minorticks_off(); a.set_xlim(3.6, 24)
+        a.set_ylim(0.6, 2.4); a.set_yticks([1, 1.5, 2]); a.set_yticklabels(["1$\\times$", "1.5$\\times$", "2$\\times$"])
+        a.set_title(f"{size} bricks", fontsize=8.5)
+        if j == 1:
+            a.set_xlabel("Team size (agents)", fontsize=7)
+        if j == 0:
+            a.set_ylabel("Speedup over\n4 agents", fontsize=7.5)
+            h2, l2 = a.get_legend_handles_labels()
+    fig.legend(h1, l1, loc="upper center", bbox_to_anchor=(0.53, 1.0), ncol=3, frameon=False, fontsize=6.6, handlelength=1.6, columnspacing=1.6)
+    fig.legend(h2, ["Plain 3D structures", "Weighted 3D structures"], loc="lower center", bbox_to_anchor=(0.53, -0.03), ncol=2, frameon=False, fontsize=6.6, handlelength=1.6, columnspacing=1.6)
+    save(fig, "fig_scaling_by_size", fixed=True)
+
+
+FIGS["fig_scaling_by_size"] = fig_scaling_by_size
 
 
 if __name__ == "__main__":
