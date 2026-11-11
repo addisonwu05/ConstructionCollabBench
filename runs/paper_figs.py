@@ -728,8 +728,9 @@ def fig_difficulty():
         t = float(r["time_to_solve_s"]) if r["complete"] == "True" else LIMIT2D[int(r["size"])]
         cells.setdefault((r["model"], r["size"], r["agents"]), {})[r["board"]] = t
     ty = [float(np.median([c[k] / np.mean(list(c.values())) for c in cells.values() if len(c) == 5])) for k, _ in pics]
-    fig, (a1, a3, a2) = plt.subplots(1, 3, figsize=(TEXTW, 1.75), gridspec_kw={"wspace": 0.36})
-    for a, xs, ys, names, col in ((a1, px, py, [n for _, n in pics], "#483e8c"), (a3, px, ty, [n for _, n in pics], "#483e8c"), (a2, sx, sy, [d_.capitalize() for d_ in designs], "#1b76d2")):
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.75), gridspec_kw={"wspace": 0.28})
+    a3 = None
+    for a, xs, ys, names, col in ((a1, px, py, [n for _, n in pics], "#483e8c"), (a2, sx, sy, [d_.capitalize() for d_ in designs], "#1b76d2")):
         k, c0 = np.polyfit(xs, ys, 1)
         xr = np.linspace(min(xs), max(xs), 50)
         a.plot(xr, k * xr + c0, ls=(0, (3, 3)), lw=0.8, color="#777777", zorder=1)
@@ -742,11 +743,9 @@ def fig_difficulty():
             a.annotate(nm, (x, y), xytext=(-5 if left else 5, -2), textcoords="offset points", fontsize=7, ha="right" if left else "left", va="top")
         r = np.corrcoef(xs, ys)[0, 1]
         print(names, [round(x, 2) for x in xs], [round(y, 2) for y in ys], "r", round(r, 2))
-    a1.set_xlabel("Spatial color autocorrelation"); a1.set_ylabel("Correct pieces (%)"); a1.set_title("(a) Puzzles, 144 and 324 pieces")
+    a1.set_xlabel("Spatial color autocorrelation"); a1.set_ylabel("Correct pieces (%)"); a1.set_title("(a) Puzzles")
     a1.set_xlim(0.38, 0.95); a1.set_ylim(40, 100)
-    a3.set_xlabel("Spatial color autocorrelation"); a3.set_ylabel("Time to solve, vs. average"); a3.set_title("(b) Puzzles, 9 and 36 pieces")
-    a3.set_xlim(0.38, 0.95); a3.set_ylim(0.4, 1.7); a3.set_yticks([0.5, 1.0, 1.5]); a3.set_yticklabels(["0.5$\\times$", "1$\\times$", "1.5$\\times$"])
-    a2.set_xlabel("Perimeter per layer"); a2.set_ylabel("Speedup"); a2.set_title("(c) 3D structures")
+    a2.set_xlabel("Perimeter per layer"); a2.set_ylabel("Speedup"); a2.set_title("(b) 3D structures")
     a2.set_xlim(18, 95); a2.set_ylim(0.5, 1.8); a2.set_yticks([0.5, 1.0, 1.5]); a2.set_yticklabels(["0.5$\\times$", "1$\\times$", "1.5$\\times$"])
     save(fig, "fig_difficulty")
 
