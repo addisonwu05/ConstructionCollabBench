@@ -771,25 +771,19 @@ FIGS["app_progress3d"] = fig_progress3d
 
 # ---------------- repeated solo lifts of known-heavy bricks ----------------
 def fig_retries():
-    """Failed heavy lifts that were one agent trying alone again on a brick kind already known to be too heavy, split by
-    who tried: the same agent after it had seen its own failure, or a different agent (runs/behavior_page_data.py,
-    retry_split; weighted structures, forest excluded). Shares are of all failed heavy lifts of each model."""
+    """Failed heavy lifts that were an agent trying alone again on a brick kind it had already failed to lift alone,
+    after seeing that failure (runs/behavior_page_data.py, retry_split["same_after"]; weighted structures, forest
+    excluded). Shares are of all failed heavy lifts of each model."""
     D = json.loads((ROOT / "runs/behavior/page_data.json").read_text())["retry_split"]
     ms = ["gpt", "claude", "argon", "kimi"]
     same = [100 * D[m]["same_after"] / D[m]["fails"] for m in ms]
-    other = [100 * D[m]["other"] / D[m]["fails"] for m in ms]
     fig, a = plt.subplots(figsize=(TEXTW, 1.75))
-    w = 0.32; xs = np.arange(len(ms))
-    a.bar(xs - w / 2, same, w, color="#C44E52", edgecolor="black", linewidth=0.5, label="Same agent, after seeing its own failure")
-    a.bar(xs + w / 2, other, w, color="#5B8DB8", edgecolor="black", linewidth=0.5, label="A different agent")
-    for x, v in zip(xs - w / 2, same):
-        a.text(x, v + 0.8, f"{v:.0f}", ha="center", va="bottom", fontsize=7.5)
-    for x, v in zip(xs + w / 2, other):
+    xs = np.arange(len(ms))
+    a.bar(xs, same, 0.5, color="#C44E52", edgecolor="black", linewidth=0.5)
+    for x, v in zip(xs, same):
         a.text(x, v + 0.8, f"{v:.0f}", ha="center", va="bottom", fontsize=7.5)
     a.set_ylim(0, 27); a.set_yticks([0, 10, 20]); a.set_ylabel("Failed heavy lifts (%)")
     logo_ticks(a, ms, y=-0.07, size_in=0.2)
-    h, l = a.get_legend_handles_labels()
-    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.52, -0.12), ncol=2, frameon=False, fontsize=7, handlelength=1.2, columnspacing=1.6)
     save(fig, "fig_retries")
     print({m: (round(x, 1), round(y, 1)) for m, x, y in zip(ms, same, other)})
 
