@@ -480,23 +480,27 @@ def fig_weights():
         if tp and tw:
             pairs.append((b["level"], b["size"], b["team"], tw / tp))
     med = lambda sel: float(np.median([r for L, s_, t, r in pairs if sel(L, s_, t)]))
-    levels = ((25, "#f2b8a0", "25% heavy bricks"), (50, "#c9603a", "50% heavy bricks"))
+    levels = ((25, "#e8a080", "25% heavy bricks"), (50, "#b5482a", "50% heavy bricks"))
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(TEXTW, 1.8), gridspec_kw={"wspace": 0.18})
-    w = 0.36
-    for a, groups, key, labs, title in ((a1, (4, 8, 16), 2, ["4", "8", "16"], "(a) By team size (agents)"),
-                                        (a2, (36, 144, 324), 1, ["36", "144", "324"], "(b) By build size (bricks)")):
-        for j, (L, col, lab) in enumerate(levels):
-            v = [med(lambda L_, s_, t, g=g: L_ == L and (t if key == 2 else s_) == g) for g in groups]
-            xs = np.arange(3) + (j - 0.5) * w
-            a.bar(xs, v, w, color=col, edgecolor="black", linewidth=0.5, label=lab)
-            for x, y in zip(xs, v):
-                a.text(x, max(y, 1.0) + 0.04, f"{y:.1f}$\\times$", ha="center", va="bottom", fontsize=7)  # above the dashed line
+    for a, groups, key, title, xlab in ((a1, (4, 8, 16), 2, "(a) By team size", "Team size (agents)"),
+                                        (a2, (36, 144, 324), 1, "(b) By build size", "Build size (bricks)")):
+        xs = np.arange(3)
         a.axhline(1, color="black", lw=0.8, ls=(0, (4, 3)))
-        a.set_xticks(range(3)); a.set_xticklabels(labs); a.set_ylim(0, 2.15); a.set_yticks([0, 1, 2]); a.set_yticklabels(["0", "1$\\times$", "2$\\times$"])
-        a.set_title(title, fontsize=8.5)
+        if key == 2:  # free space: left of panel (a), right of panel (b)
+            a.text(-0.27, 0.985, "No slowdown", ha="left", va="top", fontsize=6.6, color="#444444")
+        else:
+            a.text(2.42, 0.985, "No slowdown", ha="right", va="top", fontsize=6.6, color="#444444")
+        for L, col, lab in levels:
+            v = [med(lambda L_, s_, t, g=g: L_ == L and (t if key == 2 else s_) == g) for g in groups]
+            a.plot(xs, v, marker="o", ms=5, lw=1.8, color=col, label=lab, zorder=3)
+            for x, y in zip(xs, v):  # 50% labels above the dots, 25% labels below
+                a.text(x, y + 0.06 if L == 50 else y - 0.06, f"{y:.1f}$\\times$", ha="center", va="bottom" if L == 50 else "top", fontsize=7, color=col)
+        a.set_xticks(xs); a.set_xticklabels([str(g) for g in groups]); a.set_xlim(-0.3, 2.45)
+        a.set_ylim(0.7, 2.1); a.set_yticks([1, 1.5, 2]); a.set_yticklabels(["1$\\times$", "1.5$\\times$", "2$\\times$"])
+        a.set_title(title, fontsize=8.5); a.set_xlabel(xlab)
     a1.set_ylabel("Time to 50% correct,\nvs. no heavy bricks", fontsize=7.5)
     h, l = a1.get_legend_handles_labels()
-    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.52, 0.0), ncol=2, frameon=False, fontsize=7, handlelength=1.2, columnspacing=1.6)
+    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.52, -0.1), ncol=2, frameon=False, fontsize=7, handlelength=1.8, columnspacing=1.6)
     save(fig, "fig_weights")
     for L in (25, 50):
         print(L, "by team", [round(med(lambda L_, s_, t, n=n: L_ == L and t == n), 2) for n in (4, 8, 16)],
@@ -767,18 +771,18 @@ def fig_retries():
     ms = ["gpt", "claude", "argon", "kimi"]
     same = [100 * D[m]["same_after"] / D[m]["fails"] for m in ms]
     other = [100 * D[m]["other"] / D[m]["fails"] for m in ms]
-    fig, a = plt.subplots(figsize=(COLW, 1.75))
-    w = 0.36; xs = np.arange(len(ms))
+    fig, a = plt.subplots(figsize=(TEXTW, 1.75))
+    w = 0.32; xs = np.arange(len(ms))
     a.bar(xs - w / 2, same, w, color="#C44E52", edgecolor="black", linewidth=0.5, label="Same agent, after seeing its own failure")
     a.bar(xs + w / 2, other, w, color="#5B8DB8", edgecolor="black", linewidth=0.5, label="A different agent")
     for x, v in zip(xs - w / 2, same):
-        a.text(x, v + 0.8, f"{v:.0f}", ha="center", va="bottom", fontsize=6.6)
+        a.text(x, v + 0.8, f"{v:.0f}", ha="center", va="bottom", fontsize=7.5)
     for x, v in zip(xs + w / 2, other):
-        a.text(x, v + 0.8, f"{v:.0f}", ha="center", va="bottom", fontsize=6.6)
+        a.text(x, v + 0.8, f"{v:.0f}", ha="center", va="bottom", fontsize=7.5)
     a.set_ylim(0, 27); a.set_yticks([0, 10, 20]); a.set_ylabel("Failed heavy lifts (%)")
-    logo_ticks(a, ms)
+    logo_ticks(a, ms, y=-0.07, size_in=0.2)
     h, l = a.get_legend_handles_labels()
-    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.55, -0.1), ncol=2, frameon=False, fontsize=6.4, handlelength=1.1, columnspacing=1.2)
+    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.52, -0.12), ncol=2, frameon=False, fontsize=7, handlelength=1.2, columnspacing=1.6)
     save(fig, "fig_retries")
     print({m: (round(x, 1), round(y, 1)) for m, x, y in zip(ms, same, other)})
 
