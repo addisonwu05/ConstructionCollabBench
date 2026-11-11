@@ -793,51 +793,24 @@ FIGS["fig_retries"] = fig_retries
 
 # ---------------- jigsaw trends by puzzle size ----------------
 def fig_jig_by_size():
-    """Figures 3 and 4 split by puzzle size. Top: mean correctness over time (minutes) for each team size, GPT, Claude
-    and Argon averaged. Bottom: time to reach 50% correctness by team size for each model (from the model's mean
-    curve), with dashed linear scaling from its smallest team that reaches 50%."""
+    """Figure 3 split by puzzle size: mean correctness over time (minutes) for each team size, GPT, Claude and Argon
+    averaged, one panel per puzzle size."""
     d = cache()
     teams = [1, 2, 4, 8, 16, 32]
     ramp = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c", "#08306b"]
-    sizes = (3, 6, 12, 18)
-    fig, axs = plt.subplots(2, 4, figsize=(TEXTW, 2.45))
-    fig.subplots_adjust(left=0.075, right=0.99, bottom=0.21, top=0.84, wspace=0.32, hspace=0.9)
-    for j, sz in enumerate(sizes):
+    fig, axs = plt.subplots(1, 4, figsize=(TEXTW, 1.6), sharey=True)
+    fig.subplots_adjust(left=0.075, right=0.99, bottom=0.38, top=0.86, wspace=0.12)
+    for a, sz in zip(axs, (3, 6, 12, 18)):
         T = LIMIT2D[sz] / 60
-        a = axs[0, j]
         for n, col in zip(teams, ramp):
             y = 100 * np.mean([np.mean(d["jig"][(m, sz, n)], axis=0) for m in ("gpt", "claude", "argon")], axis=0)
             a.plot(np.linspace(0, T, len(y)), y, color=col, lw=1.3, label=f"{n} agent" if n == 1 else f"{n} agents")
         a.set_xlim(0, T); a.set_xticks([0, T / 2, T]); a.set_xticklabels([f"{x:g}" for x in (0, T / 2, T)])
         a.set_ylim(0, 100); a.set_yticks([0, 50, 100]); a.set_title(f"{sz * sz} pieces", fontsize=8.5)
-        a.set_xlabel("Time (min)", fontsize=7)
-        a = axs[1, j]
-        lo, hi = 1e9, 0
-        for m in ("gpt", "claude", "argon"):
-            pts = []
-            for n in teams:
-                t = reach(np.mean(d["jig"][(m, sz, n)], axis=0), LIMIT2D[sz], 0.5)
-                if t:
-                    pts.append((n, t / 60))
-            if not pts:
-                continue
-            n0, t0 = pts[0]
-            a.plot([n0, 32], [t0, t0 * n0 / 32], ls=(0, (3, 3)), lw=0.8, color=C[m], alpha=0.7)
-            a.plot([q[0] for q in pts], [q[1] for q in pts], marker="o", ms=2.6, lw=1.3, color=C[m], label=LABEL[m])
-            lo = min(lo, t0 * n0 / 32, min(q[1] for q in pts)); hi = max(hi, max(q[1] for q in pts))
-        a.set_xscale("log", base=2); a.set_yscale("log")
-        a.set_xticks(teams); a.set_xticklabels([str(n) for n in teams], fontsize=6.5); a.minorticks_off()
-        a.set_ylim(lo / 1.5, hi * 1.5)
-        ticks = [t for t in (0.1, 0.3, 1, 3, 10, 30, 100) if lo / 1.5 <= t <= hi * 1.5]
-        a.set_yticks(ticks); a.set_yticklabels([f"{t:g}" for t in ticks])
-        a.set_xlabel("Team size (agents)", fontsize=7)
-    axs[0, 0].set_ylabel("Correct pieces (%)")
-    axs[1, 0].set_ylabel("Time to 50% (min)")
-    h, l = axs[0, 0].get_legend_handles_labels()
-    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.53, 1.0), ncol=6, frameon=False, fontsize=6.6, handlelength=1.6, columnspacing=1.4)
-    from matplotlib.lines import Line2D
-    h2 = [Line2D([], [], color=C[m], marker="o", ms=2.6, lw=1.3) for m in ("gpt", "claude", "argon")] + [Line2D([], [], color="#555555", ls=(0, (3, 3)), lw=0.8)]
-    fig.legend(h2, [LABEL[m] for m in ("gpt", "claude", "argon")] + ["Linear scaling"], loc="lower center", bbox_to_anchor=(0.53, 0.0), ncol=4, frameon=False, fontsize=6.6, handlelength=1.8, columnspacing=1.6)
+    axs[0].set_ylabel("Correct pieces (%)")
+    fig.text(0.53, 0.2, "Time (min)", ha="center", fontsize=8)
+    h, l = axs[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", bbox_to_anchor=(0.53, 0.0), ncol=6, frameon=False, fontsize=6.6, handlelength=1.6, columnspacing=1.4)
     save(fig, "fig_jig_by_size", fixed=True)
 
 
