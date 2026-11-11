@@ -466,6 +466,9 @@ def fig_crowding():
 
 # ---------------- the cost of heavy bricks ----------------
 def fig_weights():
+    """How much heavy bricks slow teams down: for each matched build (same model, design, size and team), the time to reach
+    50% correctness with heavy bricks divided by the time without, split into 25% and 50% heavy bricks; bars are
+    medians over matched builds, by team size (a) and by build size (b). 1x (dashed) = no slowdown."""
     d = cache()
     B = [b for b in d["bricks"] if b["model"] in ("gpt", "claude", "argon")]
     plain = {(b["model"], b["design"], b["size"], b["team"]): reach(b["y"], LIMIT3D[b["size"]], 0.5) for b in B if b["task"] == "plain"}
@@ -475,23 +478,29 @@ def fig_weights():
             continue
         tp = plain.get((b["model"], b["design"], b["size"], b["team"])); tw = reach(b["y"], LIMIT3D[b["size"]], 0.5)
         if tp and tw:
-            pairs.append((b["size"], b["team"], tw / tp))
-    by_team = {n: float(np.median([r for s, t, r in pairs if t == n])) for n in (4, 8, 16)}
-    by_size = {s: float(np.median([r for s, t, r in pairs if s == s_])) for s_ in (36, 144, 324) for s in [s_]}
-    by_size = {s_: float(np.median([r for s, t, r in pairs if s == s_])) for s_ in (36, 144, 324)}
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(COLW, 1.7), gridspec_kw={"wspace": 0.45})
-    for a, dd, labs, title in ((a1, by_team, ["4", "8", "16"], "(a) By team size (agents)"), (a2, by_size, ["36", "144", "324"], "(b) By build size (bricks)")):
-        v = list(dd.values())
-        a.bar(range(3), v, 0.55, color="#dc8969", edgecolor="black", linewidth=0.5)
-        for i, x in enumerate(v):
-            a.text(i, x + 0.04, f"{x:.2f}$\\times$", ha="center", va="bottom", fontsize=6.6)
+            pairs.append((b["level"], b["size"], b["team"], tw / tp))
+    med = lambda sel: float(np.median([r for L, s_, t, r in pairs if sel(L, s_, t)]))
+    levels = ((25, "#f2b8a0", "25% heavy bricks"), (50, "#c9603a", "50% heavy bricks"))
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(COLW, 1.85), gridspec_kw={"wspace": 0.32})
+    w = 0.36
+    for a, groups, key, labs, title in ((a1, (4, 8, 16), 2, ["4", "8", "16"], "(a) By team size (agents)"),
+                                        (a2, (36, 144, 324), 1, ["36", "144", "324"], "(b) By build size (bricks)")):
+        for j, (L, col, lab) in enumerate(levels):
+            v = [med(lambda L_, s_, t, g=g: L_ == L and (t if key == 2 else s_) == g) for g in groups]
+            xs = np.arange(3) + (j - 0.5) * w
+            a.bar(xs, v, w, color=col, edgecolor="black", linewidth=0.5, label=lab)
+            for x, y in zip(xs, v):
+                a.text(x, max(y, 1.0) + 0.04, f"{y:.1f}", ha="center", va="bottom", fontsize=6.0)  # above the dashed line
         a.axhline(1, color="black", lw=0.8, ls=(0, (4, 3)))
-        a.set_xticks(range(3)); a.set_xticklabels(labs); a.set_ylim(0, 2.0); a.set_yticks([0, 1, 2]); a.set_yticklabels(["0", "1$\\times$", "2$\\times$"])
+        a.set_xticks(range(3)); a.set_xticklabels(labs); a.set_ylim(0, 2.15); a.set_yticks([0, 1, 2]); a.set_yticklabels(["0", "1$\\times$", "2$\\times$"])
         a.set_title(title, fontsize=7.5)
-    a1.set_ylabel("Weighted / plain time", fontsize=7)
+    a1.set_ylabel("Time to 50% correct,\nvs. no heavy bricks", fontsize=6.8)
+    h, l = a1.get_legend_handles_labels()
+    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.53, 0.0), ncol=2, frameon=False, fontsize=6.4, handlelength=1.1, columnspacing=1.2)
     save(fig, "fig_weights")
-    allr = [r for _, _, r in pairs]
-    print("pairs", len(pairs), "median", round(float(np.median(allr)), 2), "slower", sum(r > 1 for r in allr), "by team", {k: round(v, 2) for k, v in by_team.items()}, "by size", {k: round(v, 2) for k, v in by_size.items()})
+    for L in (25, 50):
+        print(L, "by team", [round(med(lambda L_, s_, t, n=n: L_ == L and t == n), 2) for n in (4, 8, 16)],
+              "by size", [round(med(lambda L_, s_, t, z=z: L_ == L and s_ == z), 2) for z in (36, 144, 324)])
 
 
 FIGS.update({"fig_progress": fig_progress, "fig_crowding": fig_crowding, "fig_weights": fig_weights})
