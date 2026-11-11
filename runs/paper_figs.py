@@ -309,6 +309,21 @@ TASKC = {"jigsaw": "#483e8c", "plain": "#1b76d2", "weighted": "#dc8969"}
 TASKL = {"jigsaw": "Puzzles", "plain": "Plain structures", "weighted": "Weighted structures"}
 
 
+
+def logo_ticks(ax, models, y=-0.09, size_in=0.13):
+    """Model logos in place of x tick labels (runs/figures/logos/*.png; the Kimi icon is LobeHub's Kimi mark)."""
+    from matplotlib.offsetbox import OffsetImage, AnnotationBbox
+    files = {"gpt": "openai", "claude": "claude", "argon": "gemini", "kimi": "kimi"}
+    ax.set_xticks(range(len(models))); ax.set_xticklabels([""] * len(models)); ax.tick_params(axis="x", length=0)
+    for i, m in enumerate(models):
+        im = Image.open(ROOT / f"runs/figures/logos/{files[m]}.png").convert("RGBA")
+        im.thumbnail((96, 96), Image.LANCZOS)
+        bg = Image.new("RGBA", im.size, (255, 255, 255, 0)); bg.alpha_composite(im)
+        zoom = size_in * ax.figure.dpi / max(im.size)
+        ab = AnnotationBbox(OffsetImage(np.asarray(bg), zoom=zoom), (i, y), xycoords=("data", "axes fraction"), frameon=False, box_alignment=(0.5, 1.0))
+        ax.add_artist(ab)
+
+
 def fig4():
     import json as _json
     D = _json.loads((ROOT / "runs/behavior/page_data.json").read_text())
@@ -322,7 +337,7 @@ def fig4():
             am = float(r["minutes"]) * int(r["team"])
             w += float(r["words_per_agent_min"]) * am; m_ += float(r["msgs_per_agent_min"]) * am
         wpm[t] = w / m_
-    fig, axs = plt.subplots(1, 4, figsize=(TEXTW, 1.65), gridspec_kw={"width_ratios": [0.85, 1.05, 1.3, 1.3], "wspace": 0.5})
+    fig, axs = plt.subplots(1, 4, figsize=(TEXTW, 1.65), gridspec_kw={"width_ratios": [1.0, 1.05, 1.3, 1.3], "wspace": 0.45})
     a = axs[0]
     ts = ["jigsaw", "plain", "weighted"]
     a.bar(range(3), [wpm[t] for t in ts], 0.62, color=[TASKC[t] for t in ts], edgecolor="black", linewidth=0.5)
@@ -336,7 +351,7 @@ def fig4():
     a.bar(range(4), v, 0.62, color="#5b5b5b", edgecolor="black", linewidth=0.5)
     for i, x in enumerate(v):
         a.text(i, x + 1, f"{x:.0f}", ha="center", va="bottom", fontsize=7)
-    a.set_xticks(range(4)); a.set_xticklabels(["GPT", "Claude", "Argon", "Kimi"], fontsize=6.0)
+    logo_ticks(a, ms)
     a.set_ylim(0, 60); a.set_yticks([0, 20, 40, 60]); a.set_title("(b) Time helping (%)", fontsize=8)
     for a, key, title, ylim, ticks in ((axs[2], "notes", "(c) Notes per run", 14, [0, 5, 10]),
                                       (axs[3], "answered", "(d) Questions answered (%)", 100, [0, 50, 100])):
@@ -345,9 +360,10 @@ def fig4():
             xs = [i + (j - 1) * w for i in range(4)]
             vals = [D[key][m][t] if D[key][m].get(t) is not None else np.nan for m in ms]
             a.bar(xs, vals, w, color=TASKC[t], edgecolor="black", linewidth=0.4, label=TASKL[t])
-        a.set_xticks(range(4)); a.set_xticklabels(["GPT", "Claude", "Argon", "Kimi"], fontsize=6.3)
+        logo_ticks(a, ms)
         a.set_ylim(0, ylim); a.set_yticks(ticks); a.set_title(title, fontsize=8)
-    axs[3].legend(frameon=False, fontsize=6.3, loc="upper right", bbox_to_anchor=(1.02, 1.04), handlelength=1.0, labelspacing=0.2)
+    h, l = axs[3].get_legend_handles_labels()
+    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.62, -0.15), ncol=3, frameon=False, fontsize=6.6, handlelength=1.2, columnspacing=1.4)
     save(fig, "fig4_behavior")
 
 
