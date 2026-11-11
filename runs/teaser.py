@@ -337,8 +337,8 @@ def chart_svg(sp, W=420, H=212):
 
 def page(sp, dbl):
     tasks = [("jigsaw_build.png", "#483e8c", "Puzzles", ["9 to 324 pieces", "Teams of 1 to 32 agents"]),
-             ("tower_box.png", "#1b76d2", "Structures", ["36 to 324 bricks", "Teams of 4 to 16 agents"]),
-             ("village_box.png", "#dc8969", "Weighted structures", ["Heavy bricks need", "2 to 4 agents to lift"])]
+             ("tower_box.png", "#1b76d2", "3D structures", ["36 to 324 bricks", "Teams of 4 to 16 agents"]),
+             ("village_box.png", "#dc8969", "Weighted 3D structures", ["Heavy bricks need", "2 to 4 agents to lift"])]
     tiles = "".join(f"""<div class="ex"><div class="pic"><img src="img/{img}"></div>
       <div class="cap"><b>{name}</b></div>
       </div>""" for img, c, name, lines in tasks)
@@ -363,7 +363,7 @@ def page(sp, dbl):
   .examples {{ display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; }}
   .ex .pic {{ height: 160px; display: flex; align-items: center; justify-content: center; }}
   .ex .pic img {{ max-height: 100%; max-width: 100%; display: block; }}
-  .ex .cap {{ margin-top: 8px; font-size: 20px; text-align: center; }}
+  .ex .cap {{ margin-top: 8px; font-size: 17.5px; text-align: center; white-space: nowrap; }}
   .ex .sub {{ margin-top: 2px; font-size: 18px; }}
   .sw {{ width: 14px; height: 14px; border-radius: 3px; display: inline-block; }}
   .dbl {{ margin-top: 14px; display: flex; flex-direction: column; align-items: center; }}

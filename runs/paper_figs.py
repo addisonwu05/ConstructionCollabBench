@@ -295,7 +295,7 @@ def fig3():
     a2.set_xscale("log", base=2)
     a2.set_xticks(T3); a2.set_xticklabels(["4", "8", "16"]); a2.minorticks_off(); a2.set_xlim(3.6, 20)
     a2.set_yticks([1.0, 1.5, 2.0]); a2.set_yticklabels(["1$\\times$", "1.5$\\times$", "2$\\times$"]); a2.set_ylim(0.95, 2.1)
-    a2.set_xlabel("Team size (agents)"); a2.set_ylabel("Speedup over 4 agents"); a2.set_title("(b) Structure speedup"); grid(a2)
+    a2.set_xlabel("Team size (agents)"); a2.set_ylabel("Speedup over 4 agents"); a2.set_title("(b) 3D structure speedup"); grid(a2)
     a2.legend(frameon=False, loc="upper left", fontsize=6.3, handlelength=1.4, borderaxespad=0.1, labelspacing=0.25)
     save(fig, "fig3_scaling3d")
 
@@ -305,7 +305,7 @@ FIGS.update({"table2": table2, "fig3": fig3})
 
 # ---------------- Figure 4: talk and model habits ----------------
 TASKC = {"jigsaw": "#483e8c", "plain": "#1b76d2", "weighted": "#dc8969"}
-TASKL = {"jigsaw": "Puzzles", "plain": "Plain structures", "weighted": "Weighted structures"}
+TASKL = {"jigsaw": "Puzzles", "plain": "Plain 3D structures", "weighted": "Weighted 3D structures"}
 
 
 
@@ -720,7 +720,7 @@ def fig_difficulty():
         print(names, [round(x, 2) for x in xs], [round(y, 2) for y in ys], "r", round(r, 2))
     a1.set_xlabel("Spatial color autocorrelation"); a1.set_ylabel("Correct pieces (%)"); a1.set_title("(a) Puzzles")
     a1.set_xlim(0.38, 0.92); a1.set_ylim(40, 100)
-    a2.set_xlabel("Perimeter per layer"); a2.set_ylabel("Speedup, 4 to 16 agents"); a2.set_title("(b) Structures")
+    a2.set_xlabel("Perimeter per layer"); a2.set_ylabel("Speedup, 4 to 16 agents"); a2.set_title("(b) 3D structures")
     a2.set_xlim(18, 95); a2.set_ylim(0.5, 1.8); a2.set_yticks([0.5, 1.0, 1.5]); a2.set_yticklabels(["0.5$\\times$", "1$\\times$", "1.5$\\times$"])
     save(fig, "fig_difficulty")
 
