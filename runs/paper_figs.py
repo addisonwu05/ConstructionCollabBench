@@ -733,7 +733,7 @@ def fig_difficulty():
         print(names, [round(x, 2) for x in xs], [round(y, 2) for y in ys], "r", round(r, 2))
     a1.set_xlabel("Spatial color autocorrelation"); a1.set_ylabel("Correct pieces (%)"); a1.set_title("(a) Puzzles")
     a1.set_xlim(0.38, 0.92); a1.set_ylim(40, 100)
-    a2.set_xlabel("Perimeter per layer"); a2.set_ylabel("Speedup, 4 to 16 agents"); a2.set_title("(b) 3D structures")
+    a2.set_xlabel("Perimeter per layer"); a2.set_ylabel("Speedup"); a2.set_title("(b) 3D structures")
     a2.set_xlim(18, 95); a2.set_ylim(0.5, 1.8); a2.set_yticks([0.5, 1.0, 1.5]); a2.set_yticklabels(["0.5$\\times$", "1$\\times$", "1.5$\\times$"])
     save(fig, "fig_difficulty")
 
