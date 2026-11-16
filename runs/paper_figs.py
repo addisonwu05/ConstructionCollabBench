@@ -880,6 +880,143 @@ def fig_scaling_by_size():
 FIGS["fig_scaling_by_size"] = fig_scaling_by_size
 
 
+# ---------------- supplement: the puzzles and 3D structures themselves ----------------
+APP_PICS = [("landscape", "Landscape"), ("abstract", "Abstract"), ("tokyo", "City photo"), ("camo", "Camouflage"), ("splats", "Splats")]
+APP_DESIGNS = ["village", "castle", "pyramid", "tower"]  # most to least parallelizable, as in the gallery figure
+
+
+def _jig_run(size, board, agents=None):
+    """A GPT run of this puzzle from results.csv (every model and team starts from the same seed-0 puzzle)."""
+    for r in csv.DictReader(open(ROOT / "runs/results.csv")):
+        if r["model"] == "gpt-6.1-sol" and int(r["size"]) == size and r["board"] == board and (agents is None or int(r["agents"]) == agents):
+            return Path(os.path.realpath(ROOT / r["dir"]))
+
+
+def _assembled(pz):
+    """The finished puzzle with every piece's cut drawn as a dark line, from the puzzle saved with the run."""
+    from scipy import ndimage
+    T, m = pz.cell, pz.margin
+    H, W = pz.rows * T, pz.cols * T
+    lab = np.zeros((H + 2 * m, W + 2 * m), dtype=np.int32)
+    for k, (pid, p) in enumerate(sorted(pz.pieces.items()), 1):
+        r, c = p.home
+        a = np.asarray(pz.piece_rgba(pid, 0))[..., 3] > 127  # the piece's cut, knobs included
+        lab[r * T:r * T + a.shape[0], c * T:c * T + a.shape[1]][a] = k
+    S = 1800  # every size is drawn at 1800 px, so the cut lines come out equally thick
+    lab = np.asarray(Image.fromarray(lab[m:m + H, m:m + W]).resize((S, S), Image.Resampling.NEAREST))
+    edge = np.zeros(lab.shape, bool)
+    dv, dh = lab[:-1] != lab[1:], lab[:, :-1] != lab[:, 1:]
+    edge[:-1] |= dv; edge[1:] |= dv; edge[:, :-1] |= dh; edge[:, 1:] |= dh
+    edge = ndimage.binary_dilation(edge, iterations=2)
+    rgb = np.asarray(pz.image.convert("RGB").resize((S, S), Image.Resampling.LANCZOS)).astype(float)
+    rgb[edge] *= 0.2
+    return Image.fromarray(rgb.astype(np.uint8))
+
+
+def fig_app_puzzles():
+    """Supplement: the five pictures cut into 9, 36, 144 and 324 pieces, each assembled with its pieces' cuts drawn in."""
+    sys.path.insert(0, str(ROOT / "runs/code/heavy_v1"))
+    from ccb.puzzle import Puzzle
+    sizes = (3, 6, 12, 18)
+    fig = plt.figure(figsize=(TEXTW, 5.75))
+    gs = fig.add_gridspec(len(sizes), len(APP_PICS), left=0.045, right=1.0, top=0.965, bottom=0.0, wspace=0.06, hspace=0.06)
+    for i, sz in enumerate(sizes):
+        for j, (board, name) in enumerate(APP_PICS):
+            ax = fig.add_subplot(gs[i, j])
+            ax.imshow(np.asarray(_assembled(Puzzle.load(_jig_run(sz, board)))), interpolation="lanczos")
+            ax.set_xticks([]); ax.set_yticks([])
+            for sp in ax.spines.values():
+                sp.set_linewidth(0.6); sp.set_color("black")
+            if i == 0:
+                ax.set_title(name, fontsize=8, pad=3)
+            if j == 0:
+                ax.set_ylabel(f"{sz * sz} pieces", fontsize=8, labelpad=3)
+    save(fig, "app_puzzles", dpi=600, pad=0.01)
+
+
+def _white_crop(im, bg, pad=8):
+    a = np.asarray(im.convert("RGB")).astype(int)
+    a[np.abs(a - bg).sum(axis=2) <= 10] = 255
+    im = Image.fromarray(a.astype(np.uint8))
+    ys, xs = np.where((np.asarray(im) < 250).any(axis=2))
+    return im.crop((xs.min() - pad, ys.min() - pad, xs.max() + pad, ys.max() + pad))
+
+
+def _pad_to(im, aspect):
+    w, h = im.size
+    if w / h > aspect:
+        nh = int(w / aspect); out = Image.new("RGB", (w, nh), (255, 255, 255)); out.paste(im, (0, (nh - h) // 2))
+    else:
+        nw = int(h * aspect); out = Image.new("RGB", (nw, h), (255, 255, 255)); out.paste(im, ((nw - w) // 2, 0))
+    return out
+
+
+def fig_app_structures():
+    """Supplement: the four 3D designs at 36, 144 and 324 bricks, from the front, rendered from the target model of a run."""
+    sys.path.insert(0, str(ROOT / "runs/code/heavy_v1"))
+    from ccb.bricks import Model
+    from ccb.brickdraw import draw_scene, BACKGROUND
+    from PIL import ImageDraw
+    bg = np.array(BACKGROUND[:3])
+    sizes = (36, 144, 324)
+    fig = plt.figure(figsize=(TEXTW, 4.0))
+    gs = fig.add_gridspec(len(sizes), len(APP_DESIGNS), left=0.045, right=1.0, top=0.95, bottom=0.0, wspace=0.03, hspace=0.04)
+    text = ImageDraw.ImageDraw.text
+    ImageDraw.ImageDraw.text = lambda self, *a, **k: None  # no stud letters or numbers in this figure
+    try:
+        for i, size in enumerate(sizes):
+            for j, dsg in enumerate(APP_DESIGNS):
+                run = Path(os.path.realpath(next(ROOT.glob(f"runs/plain/gpt/*/runs/*bricks-{dsg}-{size}_s0*"))))
+                m = Model.from_json(json.loads((run / "model.json").read_text()))
+                im = _pad_to(_white_crop(draw_scene(m.studs, m.bricks, m.poses, m.colors, "front", m.layers, 1200), bg), 1.3)
+                ax = fig.add_subplot(gs[i, j])
+                ax.imshow(np.asarray(im), interpolation="lanczos")
+                ax.set_xticks([]); ax.set_yticks([])
+                for sp in ax.spines.values():
+                    sp.set_visible(False)
+                if i == 0:
+                    ax.set_title(dsg.capitalize(), fontsize=8, pad=3)
+                if j == 0:
+                    ax.set_ylabel(f"{size} bricks", fontsize=8, labelpad=3)
+    finally:
+        ImageDraw.ImageDraw.text = text
+    save(fig, "app_structures", dpi=600, pad=0.01)
+
+
+def fig_app_views():
+    """Supplement: what the agents are shown at the start, as saved in two runs. Puzzle (36 pieces, 4 agents): the box
+    and the first of the two pictures of the common pile. 3D structure (144-brick pyramid, about 25% heavy, 4 agents):
+    the box (front, back, above) and the common pile, one brick of each kind with its id."""
+    jig = ROOT / "runs/main6/gpt/20261011-213219/runs/20261011-213221_landscape_s0-2"
+    b3d = Path(os.path.realpath(ROOT / "runs/heavy/gpt/20261106-004306/runs/20261106-004914_bricks-heavy25-pyramid-144_s0"))
+    ims = {k: np.asarray(Image.open(p).convert("RGB")) for k, p in
+           {"box": jig / "box.png", "pile": jig / "frames/00001.jpg", "box3d": b3d / "box.png", "pile3d": b3d / "frames/00001.jpg"}.items()}
+    asp = {k: v.shape[1] / v.shape[0] for k, v in ims.items()}
+    fig = plt.figure(figsize=(TEXTW, 5.2))
+    h1 = 0.30  # row heights as shares of the figure; widths follow each picture's aspect ratio
+    W, H = TEXTW, 5.2
+    def put(key, x, y, h, title):
+        w = h * H * asp[key] / W
+        ax = fig.add_axes([x, y, w, h])
+        ax.imshow(ims[key], interpolation="lanczos"); ax.set_xticks([]); ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_linewidth(0.5); sp.set_color("#999999")
+        ax.set_title(title, fontsize=7.5, pad=3)
+        return w
+    total = (asp["box"] + asp["pile"]) * h1 * H / W + 0.02
+    x0 = (1 - total) / 2
+    w = put("box", x0, 0.66, h1, "(a) Puzzle box, 36 pieces")
+    put("pile", x0 + w + 0.02, 0.66, h1, "(b) Common pile at the start (first of two pictures)")
+    h2 = 0.31
+    put("box3d", (1 - h2 * H * asp["box3d"] / W) / 2, 0.27, h2, "(c) 3D structure box: front, back, and above (144-brick pyramid)")
+    h3 = 0.17
+    put("pile3d", (1 - h3 * H * asp["pile3d"] / W) / 2, 0.035, h3, "(d) Common pile of bricks at the start: one brick of each kind, with its id")
+    save(fig, "app_views", dpi=600, pad=0.01)
+
+
+FIGS.update({"app_puzzles": fig_app_puzzles, "app_structures": fig_app_structures, "app_views": fig_app_views})
+
+
 if __name__ == "__main__":
     for name in sys.argv[1:] or FIGS:
         FIGS[name]()
