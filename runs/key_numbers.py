@@ -15,7 +15,7 @@ import numpy as np
 
 ROOT = "/Users/addisonwu/Desktop/ConstructionCollabBench"
 sys.path.insert(0, f"{ROOT}/runs")
-NAME = {"gpt-6.1-sol": "gpt", "claude-opus-5-5": "claude", "gemini-4-argon": "argon", "gemini-3.8-flash": "flash"}
+NAME = {"gpt-6.1-sol": "gpt", "claude-opus-5-5": "claude", "gemini-4-argon": "argon", "gemini-3.8-flash": "flash", "us.moonshotai.kimi-k3": "kimi"}
 LIMIT2D = {3: 600, 6: 1800, 12: 3600, 18: 5400}
 LIMIT3D = {36: 1800, 144: 3600, 324: 5400}
 TEAMS2D = [1, 2, 4, 8, 12, 16, 32]

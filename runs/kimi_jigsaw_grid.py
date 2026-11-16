@@ -1,6 +1,6 @@
 """Kimi K3 on the main jigsaw grid (2026-11-10), resumable: the same grid, limits and caps the other models ran.
 Runs whatever is still missing, biggest runs first, with as many agents at once as --max-agents allows, spread over the
-live Bedrock keys (AWS_API_KEY = key 1 and AWS_API_KEY3 = key 3; key 2 is dead).
+live Bedrock keys (AWS_API_KEY = key 1 and AWS_API_KEY4 = key 4; keys 2 and 3 are dead).
 
 Code: runs/code/v1_kimi = the frozen jigsaw code runs/code/v1 plus only the Bedrock route (ccb/bedrock_agent.py from
 heavy_v1, the provider routing in ccb/api_agents.py, and the key lookup in run.py); the game is unchanged.
@@ -40,7 +40,7 @@ def log(msg):
     print(f"{time.strftime('%m-%d %H:%M:%S')} {msg}", flush=True)
 
 
-KEYS = [1, 3]  # Bedrock key indices in .env that work (AWS_API_KEY, AWS_API_KEY3)
+KEYS = [1, 4]  # Bedrock key indices in .env that work (AWS_API_KEY, AWS_API_KEY4; key 3 died with a 403 on 11-12)
 
 
 def first_record(d):

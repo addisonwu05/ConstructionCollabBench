@@ -410,7 +410,7 @@ def jig_pooled(d, sizes=(3, 6, 12, 18)):
     """Mean progress curve per model and team over all puzzle sizes (9 to 324 pieces), with time as a share of each
     size's limit (every curve is sampled on the same grid of fractions of its limit, so they average point by point)."""
     out = {}
-    for m in ("gpt", "claude", "argon"):
+    for m in ("gpt", "claude", "argon", "kimi"):
         for n in (1, 2, 4, 8, 16, 32):
             if all((m, s, n) in d["jig"] for s in sizes):
                 out[(m, n)] = np.mean([np.mean(d["jig"][(m, s, n)], axis=0) for s in sizes], axis=0)
@@ -418,24 +418,26 @@ def jig_pooled(d, sizes=(3, 6, 12, 18)):
 
 
 def fig_progress():
-    """Progress on jigsaws: mean correctness over time by team size for each model, averaged over puzzle sizes."""
+    """Progress on jigsaws: mean correctness over time by team size for each model (all four), averaged over puzzle
+    sizes. Same four-panel layout as fig_jig_by_size, which sits under it in the paper."""
     P = jig_pooled(cache())
     teams = [1, 2, 4, 8, 16, 32]
     ramp = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c", "#08306b"]
-    fig, axs = plt.subplots(1, 3, figsize=(TEXTW, 1.6), sharey=True)
-    fig.subplots_adjust(left=0.075, right=0.985, bottom=0.38, top=0.86, wspace=0.12)  # same panels as fig_time_by_size
-    for a, m in zip(axs, ("gpt", "claude", "argon")):
+    models = ("gpt", "claude", "argon", "kimi")
+    fig, axs = plt.subplots(1, 4, figsize=(TEXTW, 1.6), sharey=True)
+    fig.subplots_adjust(left=0.075, right=0.98, bottom=0.38, top=0.86, wspace=0.12)  # same panels as fig_jig_by_size
+    for a, m in zip(axs, models):
         for n, col in zip(teams, ramp):
             if (m, n) in P:
                 y = 100 * P[(m, n)]
                 a.plot(np.linspace(0, 100, len(y)), y, color=col, lw=1.4, label=f"{n}")
         a.set_title(LABEL[m]); a.set_xlim(0, 100); a.set_xticks([0, 25, 50, 75, 100]); a.set_ylim(0, 100); a.set_yticks([0, 50, 100])
-    axs[1].set_xlabel("Time (% of the limit)")  # one shared x label, under the middle panel
+    fig.text(0.53, 0.2, "Time (% of the limit)", ha="center", fontsize=8)  # one shared x label, as in fig_jig_by_size
     axs[0].set_ylabel("Correct pieces (%)")
     h, l = axs[0].get_legend_handles_labels()
     fig.legend(h, [f"{x} agent" if x == "1" else f"{x} agents" for x in l], loc="lower center", bbox_to_anchor=(0.53, 0.0), ncol=6, frameon=False, fontsize=6.6, handlelength=1.6, columnspacing=1.4)
     save(fig, "fig_progress", fixed=True)
-    print("final % by team:", {m: [round(100 * float(P[(m, n)][-1])) for n in teams if (m, n) in P] for m in ("gpt", "claude", "argon")})
+    print("final % by team:", {m: [round(100 * float(P[(m, n)][-1])) for n in teams if (m, n) in P] for m in models})
 
 # ---------------- crowding on the jigsaw ----------------
 def fig_crowding():
@@ -793,17 +795,17 @@ FIGS["fig_retries"] = fig_retries
 
 # ---------------- jigsaw trends by puzzle size ----------------
 def fig_jig_by_size():
-    """Figure 3 split by puzzle size: mean correctness over time (minutes) for each team size, GPT, Claude and Argon
-    averaged, one panel per puzzle size."""
+    """Figure 3 split by puzzle size: mean correctness over time (minutes) for each team size, averaged over all four
+    models (GPT, Claude, Argon, Kimi), one panel per puzzle size."""
     d = cache()
     teams = [1, 2, 4, 8, 16, 32]
     ramp = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c", "#08306b"]
     fig, axs = plt.subplots(1, 4, figsize=(TEXTW, 1.6), sharey=True)
-    fig.subplots_adjust(left=0.075, right=0.99, bottom=0.38, top=0.86, wspace=0.12)
+    fig.subplots_adjust(left=0.075, right=0.98, bottom=0.38, top=0.86, wspace=0.12)
     for a, sz in zip(axs, (3, 6, 12, 18)):
         T = LIMIT2D[sz] / 60
         for n, col in zip(teams, ramp):
-            y = 100 * np.mean([np.mean(d["jig"][(m, sz, n)], axis=0) for m in ("gpt", "claude", "argon")], axis=0)
+            y = 100 * np.mean([np.mean(d["jig"][(m, sz, n)], axis=0) for m in ("gpt", "claude", "argon", "kimi")], axis=0)
             a.plot(np.linspace(0, T, len(y)), y, color=col, lw=1.3, label=f"{n} agent" if n == 1 else f"{n} agents")
         a.set_xlim(0, T); a.set_xticks([0, T / 2, T]); a.set_xticklabels([f"{x:g}" for x in (0, T / 2, T)])
         a.set_ylim(0, 100); a.set_yticks([0, 50, 100]); a.set_title(f"{sz * sz} pieces", fontsize=8.5)
