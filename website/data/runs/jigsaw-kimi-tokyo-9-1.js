@@ -1,0 +1,1 @@
+CBRun({"id":"jigsaw-kimi-tokyo-9-1","tEnd":600.0,"agents":["Ada"],"lines":[[340.9,0,"a","take(5 pieces)"],[425.0,0,"a","try_fit(P03, W, P06, E)"],[426.5,0,"a","try_fit(P01, E, P06, W)"],[427.0,0,"a","turn(P04, 2)"],[428.5,0,"a","try_fit(P04, N, P06, S)"],[430.0,0,"a","try_fit(P05, S, P03, N)"],[539.7,0,"a","place(P06, r1c1)"],[541.7,0,"a","place(P01, r0c1)"]]});

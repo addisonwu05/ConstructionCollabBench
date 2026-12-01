@@ -1,0 +1,1 @@
+CBRun({"id":"jigsaw-kimi-abstract-9-1","tEnd":333.6,"agents":["Ada"],"lines":[[297.2,0,"a","place(P06, r1c1)"],[299.2,0,"a","place(P09, r2c2)"],[313.5,0,"a","place(P01, r0c1)"],[315.5,0,"a","place(P03, r1c0)"],[317.5,0,"a","place(P05, r1c2)"],[319.5,0,"a","place(P04, r2c1)"],[329.6,0,"a","place(P08, r0c0)"],[331.6,0,"a","place(P02, r0c2)"],[333.6,0,"a","place(P07, r2c0)"]]});

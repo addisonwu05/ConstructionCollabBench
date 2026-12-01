@@ -461,9 +461,4 @@
       g.querySelectorAll("img[data-key]").forEach(function (img) { img.src = "img/" + g.getAttribute("data-kind") + "_" + img.getAttribute("data-key") + "_" + v + ".jpg"; });
     });
   });
-
-  /* ---------- clips: no autoplay for people who ask for less motion ---------- */
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    document.querySelectorAll(".clip video").forEach(function (v) { v.removeAttribute("autoplay"); v.pause(); v.setAttribute("controls", ""); });
-  }
 })();

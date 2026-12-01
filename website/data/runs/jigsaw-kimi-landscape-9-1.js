@@ -1,0 +1,1 @@
+CBRun({"id":"jigsaw-kimi-landscape-9-1","tEnd":600.0,"agents":["Ada"],"lines":[[450.7,0,"a","place(P02, r0c0)"],[452.7,0,"f","place(P01, r0c1): won't fit"],[454.7,0,"f","place(P03, r1c0): won't fit"],[456.7,0,"a","place(P06, r1c1)"],[458.7,0,"a","place(P05, r1c2)"],[460.7,0,"a","place(P09, r2c2)"]]});

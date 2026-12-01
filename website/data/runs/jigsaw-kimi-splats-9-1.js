@@ -1,0 +1,1 @@
+CBRun({"id":"jigsaw-kimi-splats-9-1","tEnd":600.0,"agents":["Ada"],"lines":[[186.3,0,"a","place(P02, r0c0)"],[188.3,0,"f","place(P04, r0c1): won't fit"],[190.3,0,"a","place(P07, r0c2)"],[356.4,0,"a","remove(r0c0)"],[357.7,0,"a","take(P04)"],[362.9,0,"a","try_fit(P04, W, P02, E)"]]});
