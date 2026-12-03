@@ -63,6 +63,7 @@ class RangeHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
         if self.command == "GET" and self.headers.get("Range") is None:
             self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "no-store")  # always the files on disk, so edits show on a plain reload
         super().end_headers()
 
     def log_message(self, fmt, *args):

@@ -52,7 +52,7 @@
   /* ---------- line panels sharing one crosshair ----------
      cfg.panels: [{title, series: function() -> [{label, color, values}], xTicks: [[index, label]], head: function(i) -> text}] */
   function panelChart(root, cfg) {
-    var chartEl = root.querySelector(".chart"), grid = h("div", null, "panels" + (cfg.panels.length === 3 ? " three" : ""));
+    var chartEl = cfg.el || root.querySelector(".chart"), grid = h("div", null, "panels" + (cfg.panels.length === 3 ? " three" : ""));
     chartEl.appendChild(grid);
     var tip = makeTip(chartEl), N = CB.points, hoverI = null, hoverP = null;
     var panels = cfg.panels.map(function (def) {
@@ -152,6 +152,8 @@
   function xyChart(root, cfg) {
     var chartEl = root.querySelector(".chart"), svg = s("svg", { role: "img", "aria-label": cfg.aria || "" }, chartEl), tip = makeTip(chartEl);
     function draw() {
+      var series = typeof cfg.series === "function" ? cfg.series() : cfg.series;
+      var ref = typeof cfg.ref === "function" ? cfg.ref() : cfg.ref;
       var W = chartEl.clientWidth; if (!W) return;
       var H = cfg.height || 260, m = { l: 56, r: cfg.endLabel ? 58 : 16, t: 14, b: 44 };
       clear(svg); svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", "0 0 " + W + " " + H);
@@ -167,20 +169,20 @@
       });
       s("text", { x: (m.l + W - m.r) / 2, y: H - 6, "class": "axis-title", "text-anchor": "middle" }, svg).textContent = cfg.x.title;
       s("text", { x: 0, y: 0, "class": "axis-title", "text-anchor": "middle", transform: "translate(11," + (m.t + y0) / 2 + ") rotate(-90)" }, svg).textContent = cfg.y.title;
-      if (cfg.ref) {
-        s("path", { d: cfg.ref.points.map(function (p, i) { return (i ? "L" : "M") + X(p[0]) + "," + Y(p[1]); }).join(""), "class": "ref" }, svg);
-        if (cfg.ref.label) s("text", { x: X(cfg.ref.at[0]) + (cfg.ref.dx || 0), y: Y(cfg.ref.at[1]) + (cfg.ref.dy || 0), "class": "mark-label", "text-anchor": cfg.ref.anchor || "end" }, svg).textContent = cfg.ref.label;
+      if (ref) {
+        s("path", { d: ref.points.map(function (p, i) { return (i ? "L" : "M") + X(p[0]) + "," + Y(p[1]); }).join(""), "class": "ref" }, svg);
+        if (ref.label) s("text", { x: X(ref.at[0]) + (ref.dx || 0), y: Y(ref.at[1]) + (ref.dy || 0), "class": "mark-label", "text-anchor": ref.anchor || "end" }, svg).textContent = ref.label;
       }
-      cfg.series.forEach(function (sr) {
+      series.forEach(function (sr) {
         s("path", { d: sr.points.map(function (p, i) { return (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1); }).join(""), fill: "none", stroke: sr.color, "stroke-width": 2, "stroke-linejoin": "round" }, svg);
         sr.points.forEach(function (p) { s("circle", { cx: X(p[0]), cy: Y(p[1]), r: 4, fill: sr.color, "class": "dot" }, svg); });
       });
       if (cfg.endLabel) {  // one label at the end of each line, nudged apart where lines end close together
-        var ends = cfg.series.map(function (sr) { var p = sr.points[sr.points.length - 1]; return { sr: sr, x: X(p[0]), y: Y(p[1]), v: p[1] }; }).sort(function (a, b) { return a.y - b.y; });
+        var ends = series.map(function (sr) { var p = sr.points[sr.points.length - 1]; return { sr: sr, x: X(p[0]), y: Y(p[1]), v: p[1] }; }).sort(function (a, b) { return a.y - b.y; });
         for (var k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 15) ends[k].y = ends[k - 1].y + 15;
         ends.forEach(function (e) { s("text", { x: e.x + 9, y: e.y, "class": "mark-label strong", "dominant-baseline": "central" }, svg).textContent = cfg.endLabel(e.sr, e.v); });
       }
-      var xs = []; cfg.series.forEach(function (sr) { sr.points.forEach(function (p) { if (xs.indexOf(p[0]) < 0) xs.push(p[0]); }); });
+      var xs = []; series.forEach(function (sr) { sr.points.forEach(function (p) { if (xs.indexOf(p[0]) < 0) xs.push(p[0]); }); });
       var hair = s("line", { "class": "hair", y1: m.t, y2: y0, visibility: "hidden" }, svg);
       var hit = s("rect", { x: 0, y: 0, width: W, height: H, fill: "transparent" }, svg);
       hit.addEventListener("pointermove", function (ev) {
@@ -188,7 +190,7 @@
         xs.forEach(function (v) { if (Math.abs(X(v) - px) < Math.abs(X(best) - px)) best = v; });
         hair.setAttribute("visibility", "visible"); hair.setAttribute("x1", X(best)); hair.setAttribute("x2", X(best));
         var rows = [];
-        cfg.series.forEach(function (sr) { sr.points.forEach(function (p) { if (p[0] === best) rows.push({ color: sr.color, label: sr.name, value: cfg.y.fmt(p[1], true), v: p[1] }); }); });
+        series.forEach(function (sr) { sr.points.forEach(function (p) { if (p[0] === best) rows.push({ color: sr.color, label: sr.name, value: cfg.y.fmt(p[1], true), v: p[1] }); }); });
         rows.sort(function (a, b) { return b.v - a.v; });
         tip.show(cfg.head(best), rows, X(best), m.t + 4);
       });
@@ -196,6 +198,7 @@
     }
     onResize(chartEl, draw);
     draw();
+    return { redraw: draw };
   }
 
   /* ---------- bar chart ----------
@@ -300,7 +303,35 @@
         return { title: CB.models[m], xTicks: half, series: teamSeries(function () { return m + "|" + size; }), head: function (i) { return CB.models[m] + " · " + i + "% of the time limit"; } };
       })
     });
-    seg(f, "data-size", function (v) { size = v; progress.redraw(); });
+    // the same panels for 3D structures, plain and with heavy bricks (teams of 4, 8 and 16); the size buttons drive
+    // every row: 36, 144 and 324 are pieces for puzzles and bricks for 3D; 9 exists only for puzzles
+    var rows3d = ["plain", "weighted"].map(function (task) {
+      var el = document.getElementById("rows-" + task);
+      if (!el) return null;
+      return panelChart(f, {
+        el: el, aria: "share of the structure built correctly over time, one line per team size.",
+        panels: MODELS.map(function (m) {
+          return { title: CB.models[m], xTicks: half,
+            series: function () {
+              var sz = size === "9" ? "all" : size;
+              return [4, 8, 16].filter(function (n) { return CB.bricks.curves[task + "|" + m + "|" + sz + "|" + n]; })
+                .map(function (n) { return { label: agents(n), color: CB.ramp[n], values: CB.bricks.curves[task + "|" + m + "|" + sz + "|" + n] }; });
+            },
+            head: function (i) { return CB.models[m] + " \u00b7 " + i + "% of the time limit"; } };
+        })
+      });
+    }).filter(Boolean);
+    function labelRows() {
+      var all = size === "all", none = size === "9";
+      var set = function (id, text) { var e = document.getElementById(id); if (e) e.textContent = text; };
+      set("label-puzzles", "Puzzles" + (all ? ", all sizes combined" : ", " + size + " pieces"));
+      set("label-plain", "3D structures" + (all ? ", all sizes combined" : ", " + size + " bricks"));
+      set("label-weighted", "3D structures with heavy bricks" + (all ? ", all sizes combined" : ", " + size + " bricks"));
+      ["label-plain", "rows-plain", "label-weighted", "rows-weighted"].forEach(function (id) { var e = document.getElementById(id); if (e) e.hidden = none; });
+      var note = document.getElementById("rows-note"); if (note) note.hidden = !none;
+    }
+    seg(f, "data-size", function (v) { size = v; progress.redraw(); labelRows(); rows3d.forEach(function (r) { r.redraw(); }); });
+    labelRows();
   }
 
   // progress by puzzle size, mean over models
@@ -319,16 +350,22 @@
   // speedup over one agent
   if ((f = fig("fig-speedup"))) {
     legend(f.querySelector(".legend"), MAIN.map(function (m) { return { color: CB.modelColor[m], label: CB.models[m] }; }).concat([{ dash: true, label: "Linear scaling" }]));
-    xyChart(f, {
+    var spSize = "all";
+    var sp = xyChart(f, {
       aria: "Speedup over one agent by team size for three models, against linear scaling.",
       x: { type: "log2", domain: [1, 32], ticks: [1, 2, 4, 8, 16, 32], title: "Team size (agents)" },
-      y: { type: "log2", domain: [1, 32], ticks: [1, 2, 4, 8, 16, 32], fmt: function (v, full) { return full ? times(v) : v + "×"; }, title: "Speedup over one agent" },
-      series: MAIN.map(function (m) { return { name: CB.models[m], color: CB.modelColor[m], points: CB.jig.speedup[m] }; }),
-      ref: { points: [[1, 1], [32, 32]] },
+      y: { type: "log2", domain: [1, 32], ticks: [1, 2, 4, 8, 16, 32], fmt: function (v, full) { return full ? times(v) : v + "×"; }, title: "Speedup" },
+      series: function () { return MAIN.map(function (m) { return { name: CB.models[m], color: CB.modelColor[m], points: CB.jig.speedupBySize[spSize][m] }; }).filter(function (sr) { return sr.points.length; }); },
+      ref: function () { return spSize === "324" ? null : { points: [[1, 1], [32, 32]] }; },
       endLabel: function (sr, v) { return times(v); },
       head: agents
     });
+    seg(f, "data-size", function (v) {
+      spSize = v; sp.redraw();
+      var t = document.getElementById("speedup-size"); if (t) t.textContent = v === "all" ? "(all sizes combined)" : "(" + v + "-piece jigsaw)"; if (t && t.previousSibling) t.previousSibling.textContent = v === "324" ? "Speedup over the smallest team that gets halfway " : "Speedup over one agent ";
+    });
   }
+
 
   // speedup from each doubling
   if ((f = fig("fig-doubling"))) {

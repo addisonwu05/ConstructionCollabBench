@@ -41,15 +41,29 @@
     return [MODEL[r.model] + ", " + r.team + (r.team === 1 ? " agent" : " agents") + ", " + what + ".", how];
   }
 
+  /* A player keeps its own clock in run time (seconds at the table) and shows the clip frame for that moment, so
+     speed is measured against real time: at 1x a run plays as long as it really took. The clip is only a store of
+     frames (CLIP seconds at FPS frames a second, then a short hold on the last frame); the video itself never plays. */
+  var FPS = 12, HOLD_MS = 1500, MIN_SPEED = 1, MAX_SPEED = 200, PRESETS = [1, 5, 10, 25, 50, 100];
+  function niceSpeed(s) { return s < 10 ? Math.round(s * 2) / 2 : s < 100 ? Math.round(s) : Math.round(s / 5) * 5; }
+  function speedFor(tEnd) {  // the preset that brings the whole run closest to about 20 seconds
+    var want = tEnd / 20, best = PRESETS[0];
+    PRESETS.forEach(function (p) { if (Math.abs(Math.log(p / want)) < Math.abs(Math.log(best / want))) best = p; });
+    return best;
+  }
+
   function Player(root) {
     var cap = root.querySelector("figcaption");
     var screen = h("div", null, "screen"), video = document.createElement("video");
-    video.muted = true; video.loop = true; video.playsInline = true; video.setAttribute("playsinline", ""); video.preload = "auto";
+    video.muted = true; video.playsInline = true; video.setAttribute("playsinline", ""); video.preload = "auto";
     screen.appendChild(video);
     var bar = h("div", null, "transport"), pp = h("button", null, "pp"), scrub = document.createElement("input"), time = h("span", "0:00", "clock");
     pp.type = "button";
     scrub.type = "range"; scrub.min = 0; scrub.max = 1000; scrub.value = 0; scrub.className = "scrub"; scrub.setAttribute("aria-label", "Position in the run");
-    bar.appendChild(pp); bar.appendChild(scrub); bar.appendChild(time);
+    var rateSlider = document.createElement("input"), rateBtn = h("button", null, "rate");
+    rateSlider.type = "range"; rateSlider.min = "0"; rateSlider.max = "1000"; rateSlider.step = "1"; rateSlider.className = "rate-slider";
+    rateSlider.setAttribute("aria-label", "Playback speed, against real time"); rateBtn.type = "button"; rateBtn.setAttribute("aria-label", "Change playback speed");
+    bar.appendChild(pp); bar.appendChild(scrub); bar.appendChild(time); bar.appendChild(rateSlider); bar.appendChild(rateBtn);
     var tr = h("div", null, "transcript"), head = h("div", null, "tr-head"), who = document.createElement("select"), actsLabel = h("label"), acts = document.createElement("input");
     var list = h("ol", null, "tr-lines");
     who.setAttribute("aria-label", "Show one agent"); acts.type = "checkbox"; list.tabIndex = 0; list.setAttribute("aria-label", "Transcript");
@@ -58,10 +72,23 @@
     tr.appendChild(head); tr.appendChild(list);
     root.insertBefore(screen, cap); root.insertBefore(bar, cap); root.appendChild(tr);
 
-    var meta = null, log = null, tEnd = 1, dragging = false, wasPlaying = false, items = [], cur = -1, reading = false, raf = 0;
+    var meta = null, log = null, tEnd = 1, runT = 0, speed = 10, userSpeed = null, playing = false, dragging = false, wasPlaying = false;
+    var holdUntil = 0, last = 0, raf = 0, shownFrame = -1, items = [], cur = -1, reading = false;
 
-    function frac() { return Math.min(1, (video.currentTime || 0) / CLIP); }
-    function setButton() { clear(pp); pp.appendChild(icon(video.paused ? PLAY : PAUSE)); pp.setAttribute("aria-label", video.paused ? "Play" : "Pause"); }
+    function frac() { return tEnd > 0 ? Math.min(1, runT / tEnd) : 0; }
+    function setButton() { clear(pp); pp.appendChild(icon(playing ? PAUSE : PLAY)); pp.setAttribute("aria-label", playing ? "Pause" : "Play"); }
+    function setSpeed(s, byUser) {
+      speed = niceSpeed(Math.max(MIN_SPEED, Math.min(MAX_SPEED, s)));
+      if (byUser) userSpeed = speed;
+      rateSlider.value = String(Math.round(1000 * Math.log(speed / MIN_SPEED) / Math.log(MAX_SPEED / MIN_SPEED)));
+      rateBtn.textContent = speed + "×";
+    }
+    function showFrame() {  // move the paused video to the frame for runT, only when that frame changes
+      var last = Math.round(CLIP * FPS), f = Math.min(last, Math.floor(frac() * CLIP * FPS));
+      if (f === shownFrame || video.readyState < 1) return;
+      shownFrame = f;
+      try { video.currentTime = Math.min((f + 0.5) / FPS, (video.duration || CLIP) - 0.01); } catch (e) {}
+    }
     function mark(now) {
       var lo = 0, hi = items.length;                       // last line at or before now
       while (lo < hi) { var mid = (lo + hi) >> 1; if (items[mid].t <= now) lo = mid + 1; else hi = mid; }
@@ -73,13 +100,25 @@
       if (!reading && idx < 0) list.scrollTop = 0;
     }
     function sync() {
-      var f = frac();
-      if (!dragging) scrub.value = Math.round(f * 1000);
-      time.textContent = clock(f * tEnd) + " / " + clock(tEnd);
-      mark(f * tEnd);
+      if (!dragging) scrub.value = Math.round(frac() * 1000);
+      time.textContent = clock(runT) + " / " + clock(tEnd);
+      mark(runT);
+      showFrame();
     }
-    function loop() { sync(); raf = video.paused ? 0 : requestAnimationFrame(loop); }
-    function seek(f) { video.currentTime = Math.max(0, Math.min(CLIP, f * CLIP)); sync(); }
+    function tick(now) {
+      var dt = Math.min(0.25, (now - last) / 1000); last = now;
+      if (holdUntil) { if (now >= holdUntil) { holdUntil = 0; runT = 0; } }
+      else { runT += dt * speed; if (runT >= tEnd) { runT = tEnd; holdUntil = now + HOLD_MS; } }
+      sync();
+      raf = playing ? requestAnimationFrame(tick) : 0;
+    }
+    function play() {
+      if (playing) return;
+      playing = true; holdUntil = 0; if (runT >= tEnd) runT = 0;
+      last = performance.now(); raf = requestAnimationFrame(tick); setButton();
+    }
+    function pause() { playing = false; if (raf) cancelAnimationFrame(raf); raf = 0; setButton(); }
+    function seekTo(t) { runT = Math.max(0, Math.min(tEnd, t)); holdUntil = 0; sync(); }
 
     function rebuild() {
       clear(list); items = []; cur = -1;
@@ -92,7 +131,7 @@
         li.appendChild(h("time", clock(ln[0]))); li.appendChild(h("b", log.agents[ln[1]]));
         if (ln[4]) p.appendChild(h("span", "to " + ln[4] + ": ", "to"));
         p.appendChild(document.createTextNode(ln[3])); li.appendChild(p);
-        li.addEventListener("click", function () { seek((ln[0] + 0.05) / tEnd); });
+        li.addEventListener("click", function () { seekTo(ln[0] + 0.05); });
         frag.appendChild(li); items.push({ t: ln[0], el: li });
       });
       if (!items.length) frag.appendChild(h("li", all ? "Nothing here for this agent." : "Nothing said. Tick Actions to see what was done.", "empty"));
@@ -100,43 +139,50 @@
       sync();
     }
 
-    pp.addEventListener("click", function () { if (video.paused) video.play(); else video.pause(); });
-    video.addEventListener("play", function () { setButton(); if (!raf) loop(); });
-    video.addEventListener("pause", setButton);
-    video.addEventListener("seeked", sync);
-    video.addEventListener("loadedmetadata", sync);
-    video.addEventListener("click", function () { if (video.paused) video.play(); else video.pause(); });
-    /* dragging the bar pauses the clip, follows the pointer, and resumes on release if it was playing */
+    pp.addEventListener("click", function () { if (playing) pause(); else play(); });
+    video.addEventListener("click", function () { if (playing) pause(); else play(); });
+    video.addEventListener("loadedmetadata", function () { shownFrame = -1; sync(); });
+    /* dragging the bar pauses, follows the pointer, and resumes on release if it was playing */
     scrub.addEventListener("input", function () {
-      if (!dragging) { dragging = true; wasPlaying = !video.paused; video.pause(); }
-      seek(scrub.value / 1000);
+      if (!dragging) { dragging = true; wasPlaying = playing; pause(); }
+      seekTo(scrub.value / 1000 * tEnd);
     });
-    function release() { if (!dragging) return; dragging = false; if (wasPlaying) video.play(); }
+    function release() { if (!dragging) return; dragging = false; sync(); if (wasPlaying) play(); }
     scrub.addEventListener("change", release);
     scrub.addEventListener("pointerup", release);
     scrub.addEventListener("keyup", release);
+    rateSlider.addEventListener("input", function () {
+      setSpeed(MIN_SPEED * Math.pow(MAX_SPEED / MIN_SPEED, rateSlider.value / 1000), true);
+    });
+    rateBtn.addEventListener("click", function () {
+      var next = PRESETS.filter(function (p) { return p > speed + 1e-6; })[0];
+      setSpeed(next == null ? PRESETS[0] : next, true);
+    });
     list.addEventListener("pointerenter", function () { reading = true; });
     list.addEventListener("pointerleave", function () { reading = false; });
     who.addEventListener("change", rebuild);
     acts.addEventListener("change", rebuild);
 
-    this.load = function (id, play) {
-      meta = BY[id]; log = null; items = []; cur = -1;
+    this.load = function (id, autoplay) {
+      pause();
+      meta = BY[id]; log = null; items = []; cur = -1; runT = 0; holdUntil = 0; shownFrame = -1;
       clear(list); clear(who);
       if (!meta) { list.appendChild(h("li", "This run is not available.", "empty")); return; }
       tEnd = meta.minutes * 60;
+      setSpeed(userSpeed != null ? userSpeed : speedFor(tEnd));
       if (root.hasAttribute("data-poster")) video.poster = "media/runs/" + id + ".jpg";
       video.src = "media/runs/" + id + ".mp4"; video.load(); setButton(); sync();
       list.appendChild(h("li", "Loading the transcript…", "empty"));
       loadLog(id, function (d) {
         if (!meta || meta.id !== id) return;
-        log = d; if (d) tEnd = d.tEnd;
+        log = d;
+        if (d) { tEnd = d.tEnd; if (userSpeed == null) setSpeed(speedFor(tEnd)); }
         clear(who);
         var all = h("option", "All " + (d ? d.agents.length : "") + " agents"); all.value = ""; who.appendChild(all);
         if (d) d.agents.forEach(function (a, i) { var o = h("option", a); o.value = String(i); who.appendChild(o); });
         rebuild();
       });
-      if (play && !calm) { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); }
+      if (autoplay && !calm) play();
     };
   }
 

@@ -56,13 +56,31 @@ def jigsaw(d):
     t50 = {k: reach(np.mean(v, axis=0), LIMIT2D[k[1]], 0.5) for k, v in jig.items()}
     speedup = {m: [[n, r2(t50[(m, 12, 1)] / t50[(m, 12, n)])] for n in TEAMS if t50.get((m, 12, n))] for m in MAIN}
     # speedup from each doubling: jigsaws of 36 to 324 pieces, three models (fig2 b)
+    # the same speedup for each puzzle size, and on the curves averaged over all sizes (time as a share of the limit),
+    # as in the paper's time-by-size figure
+    P = pf.jig_pooled(d)
+    speedup_by = {"all": {}}
+    for m in MAIN:
+        t1 = reach(P[(m, 1)], 1.0, 0.5) if (m, 1) in P else None
+        speedup_by["all"][m] = [[n, r2(t1 / reach(P[(m, n)], 1.0, 0.5))] for n in TEAMS
+                                if t1 and (m, n) in P and reach(P[(m, n)], 1.0, 0.5)]
+    for s, pieces in SIDES.items():
+        speedup_by[str(pieces)] = {m: [[n, r2(t50[(m, s, 1)] / t50[(m, s, n)])] for n in TEAMS
+                                       if t50.get((m, s, 1)) and t50.get((m, s, n))] for m in MAIN}
+    # one agent never gets halfway through the 324-piece puzzle, so there the baseline is the 2-agent team
+    # (or, for a model whose 2-agent team doesn't get halfway either, its smallest team that does)
+    speedup_by["324"] = {}
+    for m in MAIN:
+        base = next((n for n in TEAMS[1:] if t50.get((m, 18, n))), None)
+        speedup_by["324"][m] = [[n, r2(t50[(m, 18, base)] / t50[(m, 18, n)])] for n in TEAMS if base and n >= base and t50.get((m, 18, n))]
+        print("324 baseline", m, base, speedup_by["324"][m])
     doubling = []
     for a, b in ((1, 2), (2, 4), (4, 8), (8, 16), (16, 32)):
         vals = [(m, SIDES[s], t50[(m, s, a)] / t50[(m, s, b)]) for m in MAIN for s in (6, 12, 18) if t50.get((m, s, a)) and t50.get((m, s, b))]
         doubling.append({"from": a, "to": b, "median": r2(np.median([v for _, _, v in vals])), "points": [[m, p, r2(v)] for m, p, v in vals]})
     final = {f"{m}|{SIDES[s]}": [[n, round(float(100 * np.mean(jig[(m, s, n)], axis=0)[-1]), 1)] for n in TEAMS_ALL if (m, s, n) in jig]
              for m in MODELS for s in SIDES}
-    return {"curves": curves, "speedup": speedup, "doubling": doubling, "final": final, "limitMin": {str(p): LIMIT2D[s] / 60 for s, p in SIDES.items()}}
+    return {"curves": curves, "speedup": speedup, "speedupBySize": speedup_by, "doubling": doubling, "final": final, "limitMin": {str(p): LIMIT2D[s] / 60 for s, p in SIDES.items()}}
 
 
 def structures(d):
@@ -101,6 +119,18 @@ def structures(d):
              "byTeamAll": [med(lambda L_, s, t, n=n: t == n) for n in (4, 8, 16)]}
     # mean progress over time, plain vs weighted, by build size and team (three pooled models)
     curves = {}
+    # per model, averaged over the three build sizes (time as a share of each size's limit), like the jigsaw rows
+    for task in ("plain", "weighted"):
+        for m in MODELS:
+            for n in (4, 8, 16):
+                per = [np.mean([b["y"] for b in B if b["task"] == task and b["model"] == m and b["size"] == s and b["team"] == n], axis=0)
+                       for s in (36, 144, 324) if any(b["task"] == task and b["model"] == m and b["size"] == s and b["team"] == n for b in B)]
+                if len(per) == 3:
+                    curves[f"{task}|{m}|all|{n}"] = sample(np.mean(per, axis=0))
+                for s in (36, 144, 324):  # and each build size on its own
+                    ys = [b["y"] for b in B if b["task"] == task and b["model"] == m and b["size"] == s and b["team"] == n]
+                    if ys:
+                        curves[f"{task}|{m}|{s}|{n}"] = sample(np.mean(ys, axis=0))
     for task in ("plain", "weighted"):
         for s in (36, 144, 324):
             for n in (4, 8, 16):
