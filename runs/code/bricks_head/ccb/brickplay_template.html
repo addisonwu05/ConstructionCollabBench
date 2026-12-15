@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brick table</title>
+<style>
+:root {
+  --bg: #f4f2ee; --panel: #ffffff; --ink: #23262b; --muted: #6b7078; --line: #e3dfd8;
+  --accent: #0d69ac; --good: #2f8a4c; --bad: #c4281c; --pick: #f5cd2f; --fp: rgba(13,105,172,.28); --off: rgba(196,40,28,.30);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #16181b; --panel: #202328; --ink: #e8e8e6; --muted: #9aa0a8; --line: #33373d;
+    --accent: #5aa9e6; --good: #5cc27a; --bad: #ff7a6b; --pick: #f5cd2f; --fp: rgba(90,169,230,.35); --off: rgba(255,122,107,.35);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.muted { color: var(--muted); font-weight: 400; text-transform: none; letter-spacing: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+.chip b { font-variant-numeric: tabular-nums; }
+.chip.done { border-color: var(--good); color: var(--good); }
+.spacer { flex: 1; }
+label { color: var(--muted); }
+input, select, button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 380px; gap: 14px; padding: 14px 16px; max-width: 1800px; margin: 0 auto; align-items: start; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+.views { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+.views button { padding: 2px 9px; }
+.pic { width: 100%; height: auto; display: block; border-radius: 6px; background: #ece9e3; }
+#pile { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; max-height: 300px; overflow-y: auto; padding: 2px; }
+.tile { padding: 3px 3px 1px; display: flex; flex-direction: column; align-items: center; background: #ece9e3; border: 2px solid transparent; color: #333; }
+.tile img { width: 100%; height: auto; }
+.tile span { font-size: 12px; font-variant-numeric: tabular-nums; }
+.tile.sel { border-color: var(--pick); box-shadow: 0 0 0 2px var(--pick); }
+#placer { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+#grid { display: grid; gap: 2px; margin: 8px 0; user-select: none; }
+#grid .stud { aspect-ratio: 1; padding: 0; border-radius: 4px; background: #4b974a; border: none; min-width: 0; position: relative; }
+#grid .stud::after { content: ""; position: absolute; inset: 26%; border-radius: 50%; background: rgba(255,255,255,.22); }
+#grid .stud.fp { background: var(--accent); }
+#grid .stud.off { background: var(--bad); }
+#grid .lab { font-size: 11px; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+#msg { min-height: 2.6em; font-size: 13px; }
+#msg.ok { color: var(--good); } #msg.bad { color: var(--bad); }
+.below { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 380px; gap: 14px; align-items: start; }
+#score { flex-basis: 100%; }
+#placed { max-height: 260px; overflow-y: auto; }
+#placed div, #log li { display: flex; gap: 8px; align-items: center; padding: 3px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+#placed div span:first-child { font-variant-numeric: tabular-nums; min-width: 3.2em; font-weight: 600; }
+#placed div span.grow { flex: 1; color: var(--muted); }
+#placed button { padding: 0 8px; font-size: 12px; }
+#log { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+#log li .t { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3.2em; }
+.help { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font-size: 11px; }
+@media (max-width: 1250px) { main, .below { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } #hands { grid-column: 1 / -1; } }
+@media (max-width: 760px) { main, .below { grid-template-columns: minmax(0, 1fr); } header { padding: 10px 16px; } main { padding: 12px 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Brick table</h1>
+  <span id="info" class="muted"></span>
+  <div class="spacer"></div>
+  <label>Name <input id="who" size="9" placeholder="you"></label>
+  <label>Seat <select id="seat"><option>front</option><option>right</option><option>back</option><option>left</option></select></label>
+  <div id="score" class="chips"></div>
+</header>
+<main>
+  <section class="panel">
+    <h2>On the box</h2>
+    <div class="views" id="boxviews"></div>
+    <img class="pic" id="boximg" alt="The finished model, as on the box">
+  </section>
+  <section class="panel">
+    <h2>The build <span class="muted" id="buildnote"></span></h2>
+    <div class="views" id="buildviews"></div>
+    <img class="pic" id="buildimg" alt="The build so far">
+    <div class="row"><label><input type="checkbox" id="ids"> write each brick's kind on the build</label></div>
+  </section>
+  <section class="panel" id="hands">
+    <h2>Loose bricks <span class="muted" id="loosecount"></span></h2>
+    <div id="pile"></div>
+    <div id="placer">
+      <div class="row"><span id="selected" style="flex:1"></span><button id="turn" title="R">Turn</button></div>
+      <div id="grid"></div>
+      <p class="help">Bricks of one kind are alike, so the pile shows each kind once with how many are left. Pick a kind, then click a stud: a brick of it goes on over the stud and is pressed straight down onto whatever is highest beneath (never left in mid-air). <kbd>R</kbd> turns it, <kbd>Esc</kbd> puts it down. Nothing can go in under a brick later, so mind the order.</p>
+      <div class="row"><button id="hint">Hint: place one right brick</button><button id="clear">Take everything off</button></div>
+      <div id="msg"></div>
+    </div>
+  </section>
+  <div class="below">
+    <section class="panel">
+      <h2>On the model <span class="muted" id="placedcount"></span></h2>
+      <div id="placed"></div>
+    </section>
+    <section class="panel">
+      <h2>At the table</h2>
+      <ol id="log"></ol>
+    </section>
+    <section class="panel">
+      <h2>New box</h2>
+      <div class="row">
+        <label>Model <select id="newdesign"></select></label>
+        <label>Studs <select id="newstuds"></select></label>
+        <label>Colours <select id="newpalette"></select></label>
+        <label>Seed <input id="newseed" type="number" min="0" style="width:6em"></label>
+      </div>
+      <div class="row"><button id="newbtn">Open a new box</button><button id="randbtn">Random seed</button></div>
+      <p class="help">Everyone at the table gets the new box. Same seed and size, other colours: the same model, harder or easier to tell apart.</p>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+let S = null, sel = null, turn = 0, hover = null, gridFor = null, shown = '';
+const view = { box: 'front', build: store.get('brick.seat') || 'front' };
+$('who').value = store.get('brick.who') || '';
+$('who').onchange = () => store.set('brick.who', $('who').value);
+$('seat').value = view.build;
+$('seat').onchange = () => { view.build = $('seat').value; store.set('brick.seat', view.build); drawPics(); drawViews(); };
+$('ids').onchange = drawPics;
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const pct = x => `${Math.round(100 * x)}%`;
+const letter = x => String.fromCharCode(65 + x);
+const loose = id => S && S.loose.find(b => b.id === id);
+
+async function poll() {
+  try {
+    const s = await (await fetch('/state')).json();
+    if (!S || s.round !== S.round || s.version !== S.version) { S = s; render(); }
+    else { S.elapsed = s.elapsed; S.solved = s.solved; drawScore(); }
+  } catch (e) { /* the server went away; keep trying */ }
+}
+
+async function act(body) {
+  body.who = $('who').value.trim() || 'Someone';
+  try {
+    const r = await (await fetch('/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    say(r.message, r.ok);
+    if (r.state) { S = r.state; render(); }
+    return r.ok;
+  } catch (e) { say("Couldn't reach the table.", false); return false; }
+}
+function say(text, ok) { const m = $('msg'); m.textContent = text; m.className = ok ? 'ok' : 'bad'; }
+
+function render() {
+  const i = S.info;
+  $('info').textContent = `${i.theme ? i.theme + " · " : ""}${i.studs}×${i.studs} · ${i.bricks} bricks in ${i.kinds} kinds · ${i.layers} layers · seed ${i.seed}, ${i.palette}`;
+  if (sel && !loose(sel)) sel = null;
+  drawScore(); drawViews(); drawPics(); drawPile(); drawGrid(); drawPlaced(); drawLog(); drawNew();
+}
+
+function drawScore() {
+  const c = S.score, i = S.info;
+  const chips = [
+    `cells right <b>${c.cells_right}/${c.cells_total}</b> (${pct(c.cell_accuracy)})`,
+    `best fit <b>${pct(c.best_fit)}</b>`,
+    `exact bricks <b>${c.bricks_exact}/${c.bricks_total}</b>`,
+    `wrong cells <b>${c.cells_wrong}</b>`,
+    `critical path <b>${i.critical_path}</b> (team ceiling ${(i.bricks / i.critical_path).toFixed(1)}×)`,
+  ];
+  $('score').innerHTML = chips.map(t => `<span class="chip">${t}</span>`).join('') +
+    `<span class="chip${S.solved ? ' done' : ''}">${S.solved ? 'finished in' : 'time'} <b>${clock(S.elapsed)}</b></span>`;
+}
+
+function drawViews() {
+  for (const which of ['box', 'build']) {
+    $(which + 'views').innerHTML = S.views.map(v => `<button class="${v === view[which] ? 'on' : ''}" data-v="${v}">${v === 'top' ? 'above' : v}</button>`).join('');
+    $(which + 'views').querySelectorAll('button').forEach(b => b.onclick = () => { view[which] = b.dataset.v; drawViews(); drawPics(); });
+  }
+  $('buildnote').textContent = view.build === $('seat').value ? '(from your seat)' : '';
+}
+
+function drawPics() {
+  if (!S) return;
+  const box = `/img/box/${view.box}.png?r=${S.round}`;
+  const build = `/img/build/${view.build}.png?r=${S.round}&v=${S.version}${$('ids').checked ? '&ids=1' : ''}`;
+  if ($('boximg').getAttribute('src') !== box) $('boximg').src = box;
+  if ($('buildimg').getAttribute('src') !== build) $('buildimg').src = build;
+}
+
+function drawPile() {
+  const left = S.loose.reduce((n, b) => n + b.count, 0);
+  $('loosecount').textContent = `(${left} left, ${S.loose.length} kinds)`;
+  $('pile').innerHTML = S.loose.map(b => `<button class="tile${b.id === sel ? ' sel' : ''}" data-id="${b.id}" title="${esc(b.name)}"><img src="/tile/${S.round}/${b.id}.png" alt="${esc(b.name)}"><span>${b.id} ×${b.count}</span></button>`).join('')
+    || '<span class="muted">Every brick is on the model.</span>';
+  $('pile').querySelectorAll('.tile').forEach(t => t.onclick = () => { sel = sel === t.dataset.id ? null : t.dataset.id; drawPile(); drawSelected(); paint(); });
+  drawSelected();
+}
+
+function drawSelected() {
+  const b = loose(sel);
+  $('selected').innerHTML = b ? `Holding a <b>${b.id}</b> (${esc(b.name)}, ${b.count} left), long side ${turn ? 'front to back' : 'left to right'}` : '<span class="muted">Pick a kind of brick from the pile.</span>';
+  $('turn').disabled = !b || b.w === b.l;
+}
+
+function footprint(x, y) {  // the studs a held brick covers when it goes on over (x, y), and its corner nearest A1
+  const b = loose(sel); if (!b) return null;
+  const [dx, dy] = turn ? [b.w, b.l] : [b.l, b.w];
+  const x0 = x - Math.floor((dx - 1) / 2), y0 = y - Math.floor((dy - 1) / 2);
+  const cells = [];
+  for (let i = 0; i < dx; i++) for (let j = 0; j < dy; j++) cells.push([x0 + i, y0 + j]);
+  const n = S.info.studs, off = cells.some(([cx, cy]) => cx < 0 || cy < 0 || cx >= n || cy >= n);
+  return { x0, y0, cells, off };
+}
+
+function drawGrid() {
+  const n = S.info.studs;
+  if (gridFor === `${S.round}`) return;
+  gridFor = `${S.round}`;
+  const g = $('grid');
+  g.style.gridTemplateColumns = `1.6em repeat(${n}, minmax(0, 1fr))`;
+  let html = '';
+  for (let y = n - 1; y >= 0; y--) {  // the back row at the top, as seen from above
+    html += `<span class="lab">${y + 1}</span>`;
+    for (let x = 0; x < n; x++) html += `<button class="stud" data-x="${x}" data-y="${y}" title="${letter(x)}${y + 1}"></button>`;
+  }
+  html += '<span></span>' + Array.from({ length: n }, (_, x) => `<span class="lab">${letter(x)}</span>`).join('');
+  g.innerHTML = html + `<span></span><span class="lab" style="grid-column: span ${n}">front</span>`;
+  g.querySelectorAll('.stud').forEach(c => {
+    c.onmouseenter = () => { hover = [+c.dataset.x, +c.dataset.y]; paint(); };
+    c.onclick = () => place(+c.dataset.x, +c.dataset.y);
+  });
+  g.onmouseleave = () => { hover = null; paint(); };
+}
+
+function paint() {
+  const f = hover && footprint(...hover);
+  const on = new Set(f ? f.cells.map(([x, y]) => `${x},${y}`) : []);
+  $('grid').querySelectorAll('.stud').forEach(c => {
+    const hit = on.has(`${c.dataset.x},${c.dataset.y}`);
+    c.classList.toggle('fp', hit && !f.off);
+    c.classList.toggle('off', hit && f.off);
+  });
+}
+
+async function place(x, y) {
+  const b = loose(sel);
+  if (!b) { say('Pick a brick from the pile first.', false); return; }
+  const f = footprint(x, y);
+  if (f.off) { say(`A ${b.id} would hang off the baseplate there.`, false); return; }
+  if (await act({ action: 'place', brick: b.id, at: `${letter(f.x0)}${f.y0 + 1}`, turn })) {
+    if (!loose(sel)) sel = null;  // keep going with the same kind while there are any left
+    drawPile(); paint();
+  }
+}
+
+function drawPlaced() {
+  $('placedcount').textContent = `(${S.placed.length})`;
+  $('placed').innerHTML = S.placed.map(p => `<div><span>${p.kind}</span><span class="grow">${esc(p.name)} at ${p.at}, layer ${p.layer}${p.turn ? ', front to back' : ''}</span><button data-at="${p.at}" data-layer="${p.layer}" ${p.free ? '' : 'disabled title="Something sits on it"'}>take off</button></div>`).join('')
+    || '<span class="muted">Nothing yet.</span>';
+  $('placed').querySelectorAll('button').forEach(b => b.onclick = () => act({ action: 'remove', at: b.dataset.at, layer: +b.dataset.layer }));
+}
+
+function drawLog() {
+  $('log').innerHTML = S.log.map(e => `<li><span class="t">${clock(e.t)}</span><span>${e.who ? `<b>${esc(e.who)}</b> ` : ''}${esc(e.text)}</span></li>`).join('') || '<li class="muted">Nobody has done anything yet.</li>';
+}
+
+function drawNew() {
+  const key = `${S.round}`;
+  if (shown === key) return;
+  shown = key;
+  $('newdesign').innerHTML = ['', ...S.designs].map(d => `<option value="${d}" ${d === S.design ? 'selected' : ''}>${d || 'random'}</option>`).join('');
+  $('newstuds').innerHTML = S.sizes.map(n => `<option ${n === S.info.studs ? 'selected' : ''}>${n}</option>`).join('');
+  $('newpalette').innerHTML = S.palettes.map(p => `<option ${p === S.info.palette ? 'selected' : ''}>${p}</option>`).join('');
+  $('newseed').value = S.info.seed;
+}
+
+$('turn').onclick = () => { turn = 1 - turn; drawSelected(); paint(); };
+$('hint').onclick = () => act({ action: 'hint' });
+$('clear').onclick = () => { if (confirm('Take every brick off the model?')) act({ action: 'clear' }); };
+$('newbtn').onclick = () => act({ action: 'new', design: $('newdesign').value, studs: +$('newstuds').value, palette: $('newpalette').value, seed: +$('newseed').value || 0 });
+$('randbtn').onclick = () => { $('newseed').value = Math.floor(Math.random() * 10000); };
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'r' || e.key === 'R') { const b = loose(sel); if (b && b.w !== b.l) { turn = 1 - turn; drawSelected(); paint(); } }
+  if (e.key === 'Escape') { sel = null; drawPile(); paint(); }
+});
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>

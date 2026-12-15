@@ -1,0 +1,1 @@
+CBRun({"id":"jigsaw-gpt-abstract-9-1","tEnd":41.7,"agents":["Ada"],"lines":[[9.7,0,"a","place(P09, r2c2)"],[13.7,0,"a","place(P08, r0c0)"],[17.7,0,"a","place(P01, r0c1)"],[21.7,0,"a","place(P02, r0c2)"],[25.7,0,"a","place(P03, r1c0)"],[29.7,0,"a","place(P06, r1c1)"],[33.7,0,"a","place(P05, r1c2)"],[37.7,0,"a","place(P07, r2c0)"],[41.7,0,"a","place(P04, r2c1)"]]});

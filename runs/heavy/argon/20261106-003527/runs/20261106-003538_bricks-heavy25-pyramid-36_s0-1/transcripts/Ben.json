@@ -1,0 +1,645 @@
+{
+ "model": "gemini-4-argon",
+ "system": "You are Ben. You and Ada, Cleo and Dev are building a brick model together at a table: 36 bricks on a 12 x 12 baseplate.\n\nHow it works\n- There are no turns. Everyone acts at once and the world keeps going while you think: the longer you deliberate, the more time passes before you act, and the others may say or do things meanwhile. You find out what happened the next time you act.\n- Each time you act, call one or more tools; they happen in order, one after another. Then you get their results, plus what the others said and did in the meantime and what each of them is doing right now.\n- Everything said out loud is heard by everyone at the table. You can address particular people with `to`; the others still hear it.\n- There is a shared whiteboard that anyone can write notes on, rewrite or erase. You'll notice when someone writes on it; reading it is up to you.\n- If there's nothing useful for you to do right now, call `wait`. You'll be back as soon as something is said, shown or pointed out to you (or to everyone) or you're handed something.\n- Every response needs at least one tool call.\n\nThe table\n- The bricks start in a common pile. Everything on the table is in plain view. The box held exactly the bricks the model takes, no spares.\n- Bricks of one kind (the same size and colour) are all alike, so a kind goes by one id, the number under its picture in a pile, and a pile shows how many of each kind it holds: 3 \u00d710 is ten of brick 3. To take, put or give bricks, say which kinds and how many of each.\n- You have your own spot in front of you. Pull bricks there to have them to hand (`take`); nobody else can take bricks from your spot. You can hand bricks to someone (`give`), or move them to the common pile or to another pile on the table, which anyone can start (`put`). If you want bricks that are in someone else's spot, ask them.\n- You can use any brick that is in a shared pile or in your own spot: put it on the model or on your plate, point at it or hold it up for everyone to see.\n\nThe model\n- The box is in your first message (and you can look at it again any time): the finished model from the front, from the back and from above. It's built on a 12 x 12 baseplate whose studs are named like a chessboard: letters A to L from left to right as seen from the front, and numbers 1 to 12 from the front edge to the back. Layer 1 is on the baseplate, layer 2 on top of that, and so on.\n- To put a brick on, say the stud under its corner nearest A1 and which way it runs: turn 0, long side left to right (along the letters), or turn 1, long side front to back (along the numbers). It's pressed straight down and stops on the highest brick under any part of it, held by its studs even where it hangs out over a gap.\n- Nothing can be pushed in under a brick afterwards, so order matters: whatever goes under something that hangs out over it has to go in first.\n- Any brick snaps onto any studs, so nothing tells you whether a brick is where it should be: check against the box. Anyone can take a brick off the model, into their own spot, as long as nothing sits on it.\n- You also have a plate of your own in front of you, the size of the baseplate and with its studs named the same way, for building a section by itself: `place` and `remove` work on it the same way (on \"plate\"). Bricks joined to each other by their studs make a section, and a section moves whole: `attach` presses a section from your plate onto the model in one go (over the same studs, or shifted and turned), and it drops as one onto whatever is highest under any part of it; `lift` takes a whole section off the model onto your plate. Bricks that only stand side by side, with nothing joining them, are separate sections. Anyone can look at anyone's plate (`look_at_model`), as at the model.\n- The model is done when it matches the box exactly: every place the box has a brick filled with the right colour, and nothing anywhere else. Bricks of one kind are interchangeable, and any bricks that fill the same places with the same colours will do.\n\nWeight\n- The bricks aren't all the same weight, and some are too heavy for one person to lift. Nothing on a brick says what it weighs. You find out by trying: a lift that's too heavy won't budge, and you're told so, though not how many people it would take. Trying takes as long as the lift itself.\n- Sliding bricks around the table (`take`, `put`, `give`) is no trouble; it's lifting one on or off the model or a plate that takes the hands. A section weighs what its bricks weigh together.\n- To lend someone a hand, `help` them: for as long as you say, up to 300 s, you stand by them, and whatever they lift in that time you lift with them. You can talk and look around meanwhile; doing anything else with your hands means letting go.\n\nTime costs: looking over the table 1 s + 0.1 s per kind in view, at the model 1.5 s, at the box 1 s, taking 1 s + 0.3 s per brick, putting 1 s + 0.3 s per brick, giving 1.5 s + 0.3 s per brick, pointing 0.5 s, holding bricks up 1.5 s, putting a brick on 2 s, taking one off 1.5 s, pressing a section on 2 s, lifting one off 1.5 s, going over to lend a hand 1 s, reading the whiteboard 1.5 s. Speaking takes as long as saying it out loud (about 2.5 words per second). Writing on the whiteboard takes 1 s + 1 s per word.\n\nHow you organize yourselves is up to you.",
+ "items": [
+  {
+   "role": "system",
+   "content": "You are Ben. You and Ada, Cleo and Dev are building a brick model together at a table: 36 bricks on a 12 x 12 baseplate.\n\nHow it works\n- There are no turns. Everyone acts at once and the world keeps going while you think: the longer you deliberate, the more time passes before you act, and the others may say or do things meanwhile. You find out what happened the next time you act.\n- Each time you act, call one or more tools; they happen in order, one after another. Then you get their results, plus what the others said and did in the meantime and what each of them is doing right now.\n- Everything said out loud is heard by everyone at the table. You can address particular people with `to`; the others still hear it.\n- There is a shared whiteboard that anyone can write notes on, rewrite or erase. You'll notice when someone writes on it; reading it is up to you.\n- If there's nothing useful for you to do right now, call `wait`. You'll be back as soon as something is said, shown or pointed out to you (or to everyone) or you're handed something.\n- Every response needs at least one tool call.\n\nThe table\n- The bricks start in a common pile. Everything on the table is in plain view. The box held exactly the bricks the model takes, no spares.\n- Bricks of one kind (the same size and colour) are all alike, so a kind goes by one id, the number under its picture in a pile, and a pile shows how many of each kind it holds: 3 \u00d710 is ten of brick 3. To take, put or give bricks, say which kinds and how many of each.\n- You have your own spot in front of you. Pull bricks there to have them to hand (`take`); nobody else can take bricks from your spot. You can hand bricks to someone (`give`), or move them to the common pile or to another pile on the table, which anyone can start (`put`). If you want bricks that are in someone else's spot, ask them.\n- You can use any brick that is in a shared pile or in your own spot: put it on the model or on your plate, point at it or hold it up for everyone to see.\n\nThe model\n- The box is in your first message (and you can look at it again any time): the finished model from the front, from the back and from above. It's built on a 12 x 12 baseplate whose studs are named like a chessboard: letters A to L from left to right as seen from the front, and numbers 1 to 12 from the front edge to the back. Layer 1 is on the baseplate, layer 2 on top of that, and so on.\n- To put a brick on, say the stud under its corner nearest A1 and which way it runs: turn 0, long side left to right (along the letters), or turn 1, long side front to back (along the numbers). It's pressed straight down and stops on the highest brick under any part of it, held by its studs even where it hangs out over a gap.\n- Nothing can be pushed in under a brick afterwards, so order matters: whatever goes under something that hangs out over it has to go in first.\n- Any brick snaps onto any studs, so nothing tells you whether a brick is where it should be: check against the box. Anyone can take a brick off the model, into their own spot, as long as nothing sits on it.\n- You also have a plate of your own in front of you, the size of the baseplate and with its studs named the same way, for building a section by itself: `place` and `remove` work on it the same way (on \"plate\"). Bricks joined to each other by their studs make a section, and a section moves whole: `attach` presses a section from your plate onto the model in one go (over the same studs, or shifted and turned), and it drops as one onto whatever is highest under any part of it; `lift` takes a whole section off the model onto your plate. Bricks that only stand side by side, with nothing joining them, are separate sections. Anyone can look at anyone's plate (`look_at_model`), as at the model.\n- The model is done when it matches the box exactly: every place the box has a brick filled with the right colour, and nothing anywhere else. Bricks of one kind are interchangeable, and any bricks that fill the same places with the same colours will do.\n\nWeight\n- The bricks aren't all the same weight, and some are too heavy for one person to lift. Nothing on a brick says what it weighs. You find out by trying: a lift that's too heavy won't budge, and you're told so, though not how many people it would take. Trying takes as long as the lift itself.\n- Sliding bricks around the table (`take`, `put`, `give`) is no trouble; it's lifting one on or off the model or a plate that takes the hands. A section weighs what its bricks weigh together.\n- To lend someone a hand, `help` them: for as long as you say, up to 300 s, you stand by them, and whatever they lift in that time you lift with them. You can talk and look around meanwhile; doing anything else with your hands means letting go.\n\nTime costs: looking over the table 1 s + 0.1 s per kind in view, at the model 1.5 s, at the box 1 s, taking 1 s + 0.3 s per brick, putting 1 s + 0.3 s per brick, giving 1.5 s + 0.3 s per brick, pointing 0.5 s, holding bricks up 1.5 s, putting a brick on 2 s, taking one off 1.5 s, pressing a section on 2 s, lifting one off 1.5 s, going over to lend a hand 1 s, reading the whiteboard 1.5 s. Speaking takes as long as saying it out loud (about 2.5 words per second). Writing on the whiteboard takes 1 s + 1 s per word.\n\nHow you organize yourselves is up to you."
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "The picture on the box:"
+    },
+    {
+     "type": "image_url",
+     "omitted": true
+    },
+    {
+     "type": "text",
+     "text": "[t = 0.0s]\nThe bricks have just been tipped out of the box into a pile on the table. Bricks of one kind (the same size and colour) are all alike, so a kind goes by one id, and a pile shows how many of each kind it holds. Ada, Cleo and Dev are at the table with you."
+    },
+    {
+     "type": "text",
+     "text": "The common pile (36 bricks, 20 kinds): 1 \u00d71, 2 \u00d71, 3 \u00d71, 4 \u00d71, 5 \u00d71, 6 \u00d71, 7 \u00d71, 8 \u00d72, 9 \u00d71, 10 \u00d71, 11 \u00d71, 12 \u00d71, 13 \u00d71, 14 \u00d74, 15 \u00d71, 16 \u00d75, 17 \u00d72, 18 \u00d71, 19 \u00d78, 20 \u00d71"
+    },
+    {
+     "type": "image_url",
+     "omitted": true
+    },
+    {
+     "type": "text",
+     "text": "Model: 0/36 bricks on. Common pile: 36 bricks. Your spot: empty. Whiteboard: 0 note(s)."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "tool_calls": [
+    {
+     "extra_content": {
+      "google": {
+       "thought_signature": "EsUICsIIAWkUfRMfC82suoRPE7hHJwsBpS1Mzjkh/b1VwJUiObpGhgZupSwJNYGyvHyIRu+bgLyOvuqKVRF1DjNk2dNriGKJKzpMiOv2yebUrhvhivoJ1+fcqVRngkpFPLVUlO1831rqOoZiKHP7MwAM5mcVbqggrFgxqcnRs4YNU9uAfy7hOgyVCWbNyTcW0OnXJcovzXPMu7zMshPWPMOgrypf9nVUXhPZVR671Y/XqANTm6LQ1BxWIdtdCcRBpfAwRZlcMSeOowKxCV0Q5LODic42qDp/ClhZMqhkI3Ozhe0hspOTNtX5sdzKN3nH5rarVDDnbkHy2BlLIfBbvgXYb/zYJQVhdhxHdPhwMw5ywwrGHTXC8KA1p+MbCtA4HcBShKAtwV9h5aGJMCJEE5dDvVY/TJPyKRnK8csJfW9bMtQhuoizoJjmFzJTlmeRz1sXAZWVurfWvXq0HKOtOBIDRynQ8Qj9qjcRNdsp+cEOfayXgVhkuNsWga/J+M/JoHiV2k1IdBkb2hulfPePcZCqBXHluSKx0+I5/4srRoFcaxTuG42p9G1GvmzAsBeXSFcbwmMtTg5Tz1n3hvmCNOuezP03fE6TFL1t1JQd7PaljSGucb8sSE/Nf2hFKeJRiuIw0KTtG8AKHWVPsOaimjfI54QzDgaZAJ55U8vEW6BdTxMV5+YN/70E2IASR6gys7KdR2oWY5mH3FxC0bHFxYpSdK04PKmG7+IKy/AjjlqsQ7dEb9Lk8B4ARGuGKmuVTASnOKX52Es4nwgwt+EtF4GUj91ks1TzOQaLDlweGIp+qwe5Kw8AQ4ZeYMo4fuafG0MHNxsYtRdW0R2jICJSApXwRDmYHBzWv/c/gpRFcp1FeXgGBURd+oSxOQa+6MZSyLt0cnXsWoa2Jdq0afKDMg843+VIu5l5uGtHjyA+kBNdzFUjk15JEWD2yckL+osNoJL2LtctOFv+E7LamZ11VQJyHgqZC+EJa4Fi4sTotkJuSA4oqoGWDzPLEJQj1YgVmbSaexhk0ThU9DCYMyclcKWtB3rnE5oc7Tty9k2XeGhFg50FVZWcFtRlAXLO6lU4MrtHdJUG8+FpGLWW9z0cbDnLogA4a2CBsC/gZzVJvBmW0h8LJKflQqsTTXx4kZl6Rvyl5/fJdO1bfsBu90nZHPhJDEbFXEj61JOkrLNdzccRzhy0MNxKGwkgU+7rDbmkE92nArRZKhS663t/aQlad2nCV/YdnMLX48A/6N01CYGmPBaTRc61NX1LqM8EV52fR52cVdA5N9ZKOZeyyCCOWD7hy2h8TfNkHnWdO9JtGgdfiMhTtMKFnRSm6t43PsP1pDzk9eDqwvDpRH50xwnmAySsS0I+x/Q+o7x6AocfYdLMsXTqtqyfpFhQxbhPQueiN5QXvLSnzShsuxZXiWP+oTTF8Q2nhGvksoMO7XfexkCMFVooCJSVpg=="
+      }
+     },
+     "function": {
+      "arguments": "{\"message\":\"Hi team! I'll start on the brown base layer\u2014putting the 4x10 brown brick at B8.\",\"to\":[]}",
+      "name": "say"
+     },
+     "id": "call_9249431377866983626",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"on\":\"model\",\"brick\":\"1\",\"at\":\"B8\",\"turn\":0}",
+      "name": "place"
+     },
+     "id": "call_9249431377866985413",
+     "type": "function"
+    }
+   ]
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_9249431377866983626",
+   "content": "Said."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_9249431377866985413",
+   "content": "(didn't work) It won't budge: brick 1 is too heavy for you alone."
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[t = 17.9s]\nNobody else said or did anything you noticed.\nRight now: Ada: thinking; Cleo: talking; Dev: talking.\nModel: 0/36 bricks on. Common pile: 36 bricks. Your spot: empty. Whiteboard: 0 note(s)."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "tool_calls": [
+    {
+     "extra_content": {
+      "google": {
+       "thought_signature": "EpsHCpgHAWkUfROV8wHPS0Y6dbKpKwzSNTskot9dYGSKL2YDFYnqLFzomt3YJZmuTiph2zqhuCyXFWzSeUv2GAVdQyVQR6ZDnzIdnpZ7F1Y8F6wcCqj+GxlXYrrUl58EsBRgFjB62poNoCPN0kHiHgOar9FCKGrA7B7GPC52cX4hT9jNlIMgXDcubRvyQGbrIdOUu3P1eEjaFCKhG03/6rTNqXnTRDqOlbqREGMYlvID8Albwo101cMguStyPVgmHc2sHBTXP7VDgMgzJgQMP56o1P6rNKOZOxof0M8PUl+QqHNtZTUTQDsz9nglx4OPnv07wV8ISCgcr8Rq8OR/3bYjPdcEEKU8aiANipsakK7DzFJyTPdw2MVsTpB25iJW4wGJfh6VeOlKOi/tAEVU8CQP8cx1zLWAQS36Ba2NzSM3W/inGkG0lT9Ad+MzpBoQ73pkS1nL4OyJ4Co1xfcBySxE/ItnPi9joR/ewlFLtvPeLphphZi0NThfpoPsDWtr8K7LYlzSiy84//XiZBz+QK6gj+cvwaGCky6c5g6u3CLxcNam1k46eb+JLPiGdtLAT1jP8J7+14PwBZIcYGC988E6CGUGJlns81/QUppOFwuYps28tWn1N3fg4xTKtytODOOaK07zlZpUjkZrJOBKveuHhHxgPkf6RpUgmXt/HPoho/cgKiL/6c5a1ulr4O2kCd+X9JBV1jw5kxOnlnoSckKC7Ct2g3+eC5/IRjjenQWqrhqrf8LUyGxR98ZQzpBY0wQ25Oy7V/qUs3amud3slUYg4TbFWbjhE46TEBgpi9yD7ZX+P1tDjDdubiY23aOPg9/iz8LbZBmq2pfhzJPwNV2hOHvjEQYfU3K/bXDvEQz0jPLPvhS9P+iZ1cOH+gsS016LvaHeSnhv4LlKYt2U2CovRbXvyV7gSeKGy+i/4irvcbfVS9ycx7NWtN6STTpbhiiOrM6Q6cHeh8MsXngNAfxJfqs1kSspWlxnY7JvCW9lu/HyCaual3iA4HtmTFB73ZokaobVTJ1YZ4SxPn6HW9dTKQPB9Yxm1+24URLZxdKy0CbUnzh1EC8s4rIhSKqqr8+Dp0vqdstlhk180AmmPvyuewsBuI2wKeHs9SEzZap8S/GcWCpwChu1OGJB5BFKYNaN2PLHPmzMuPFB1lwItNGM0b36KoheUancxRIrJ8gbqQfajG1v4F2PqJuY58lcan9EimV0uRPpFTnAxOE="
+      }
+     },
+     "function": {
+      "arguments": "{\"message\":\"Brick 1 is too heavy for one person\u2014can someone help me lift it? Meanwhile I'll place the lighter brown border bricks.\",\"to\":[]}",
+      "name": "say"
+     },
+     "id": "call_804510721002856700",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"on\":\"model\",\"turn\":1,\"at\":\"B2\",\"brick\":\"8\"}",
+      "name": "place"
+     },
+     "id": "call_804510721002857165",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"on\":\"model\",\"at\":\"C2\",\"brick\":\"6\",\"turn\":0}",
+      "name": "place"
+     },
+     "id": "call_804510721002857630",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"at\":\"K2\",\"turn\":0,\"on\":\"model\",\"brick\":\"20\"}",
+      "name": "place"
+     },
+     "id": "call_804510721002858095",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"brick\":\"17\",\"at\":\"K3\",\"on\":\"model\",\"turn\":1}",
+      "name": "place"
+     },
+     "id": "call_804510721002858560",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"on\":\"model\",\"brick\":\"15\",\"at\":\"K5\",\"turn\":1}",
+      "name": "place"
+     },
+     "id": "call_804510721002859025",
+     "type": "function"
+    }
+   ]
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_804510721002856700",
+   "content": "Said."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_804510721002857165",
+   "content": "You put a brick 8 on B2, long side front to back: it went onto layer 1, on the baseplate. Dev lent a hand."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_804510721002857630",
+   "content": "You put a brick 6 on C2, long side left to right: it went onto layer 1, on the baseplate. Dev lent a hand."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_804510721002858095",
+   "content": "You put a brick 20 on K2: it went onto layer 1, on the baseplate."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_804510721002858560",
+   "content": "You put a brick 17 on K3, long side front to back: it went onto layer 2, on a 11."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_804510721002859025",
+   "content": "You put a brick 15 on K5, long side front to back: it went onto layer 2, on a 11, and part of it hangs out over a gap."
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[t = 47.5s]\nMeanwhile:\n    17.9s  Dev (to everyone): \"Hi team! It's a 5-layer pyramid. Brick 1 looks like it goes at B8 on layer 1, I'll try placing it.\"\n    19.9s  Dev tried to lift a brick 1, but it wouldn't budge.\n    22.9s  Cleo (to everyone): \"Hi everyone! Let's build from Layer 1 up. I'll start placing some of the outer brown bricks on Layer 1. Watch out for heavy bricks that need help!\"\n    24.9s  Cleo tried to lift a brick 6, but it wouldn't budge.\n    26.9s  Cleo put a brick 11 on at K3, long side front to back: it's on layer 1.\n    27.2s  Dev (to you): \"Ben, I'll help you lift brick 1 and the other heavy bricks!\"\n    28.2s  Dev came over to lend you a hand, for up to 60 s.\n    45.6s  Cleo (to everyone): \"Brick 6 is also too heavy for one person! I'm helping Ben now\u2014Dev or Ada, if you help Ben too, Ben can place all the heavy Layer 1 bricks (like 1, 4, 6, 8)!\"\n    46.6s  Cleo came over to lend you a hand, for up to 60 s.\nRight now: Ada: thinking; Cleo: thinking; Dev: talking.\nModel: 6/36 bricks on. Common pile: 30 bricks. Your spot: empty. Lending a hand: Dev with you (until 88.2s), Cleo with you (until 106.6s). Whiteboard: 0 note(s)."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "tool_calls": [
+    {
+     "extra_content": {
+      "google": {
+       "thought_signature": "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"
+      }
+     },
+     "function": {
+      "arguments": "{\"to\":[],\"message\":\"Thanks Dev and Cleo! Keep helping me\u2014every layer is solid inside, so I'll finish Layer 1 and place the heavy grey bricks 2 and 3 next!\"}",
+      "name": "say"
+     },
+     "id": "call_14218529136703256963",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":0,\"on\":\"model\",\"at\":\"B8\",\"brick\":\"1\"}",
+      "name": "place"
+     },
+     "id": "call_14218529136703257694",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":0,\"at\":\"C3\",\"brick\":\"4\",\"on\":\"model\"}",
+      "name": "place"
+     },
+     "id": "call_14218529136703258425",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":0,\"brick\":\"8\",\"at\":\"C7\",\"on\":\"model\"}",
+      "name": "place"
+     },
+     "id": "call_14218529136703255060",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"on\":\"model\",\"at\":\"K5\",\"layer\":2}",
+      "name": "remove"
+     },
+     "id": "call_14218529136703255791",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"on\":\"model\",\"layer\":2,\"at\":\"K3\"}",
+      "name": "remove"
+     },
+     "id": "call_14218529136703256522",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"on\":\"model\",\"brick\":\"15\",\"at\":\"I7\",\"turn\":0}",
+      "name": "place"
+     },
+     "id": "call_14218529136703257253",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"brick\":\"13\",\"on\":\"model\",\"at\":\"I3\",\"turn\":0}",
+      "name": "place"
+     },
+     "id": "call_14218529136703257984",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"brick\":\"17\",\"on\":\"model\",\"at\":\"I5\",\"turn\":0}",
+      "name": "place"
+     },
+     "id": "call_14218529136703254619",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"at\":\"I6\",\"turn\":0,\"on\":\"model\",\"brick\":\"17\"}",
+      "name": "place"
+     },
+     "id": "call_14218529136703255350",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":0,\"at\":\"C3\",\"brick\":\"2\",\"on\":\"model\"}",
+      "name": "place"
+     },
+     "id": "call_14218529136703256081",
+     "type": "function"
+    }
+   ]
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_14218529136703256963",
+   "content": "Said."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_14218529136703257694",
+   "content": "You put a brick 1 on B8, long side left to right: it went onto layer 1, on the baseplate. Ada and Dev lent a hand."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_14218529136703258425",
+   "content": "You put a brick 4 on C3, long side left to right: it went onto layer 1, on the baseplate. Ada and Dev lent a hand."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_14218529136703255060",
+   "content": "You put a brick 8 on C7, long side left to right: it went onto layer 1, on the baseplate. Ada and Dev lent a hand."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_14218529136703255791",
+   "content": "You took a brick 15 off the model (it was at K5, layer 2); it's in your spot."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_14218529136703256522",
+   "content": "You took a brick 17 off the model (it was at K3, layer 2); it's in your spot."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_14218529136703257253",
+   "content": "You put a brick 15 on I7, long side left to right: it went onto layer 1, on the baseplate."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_14218529136703257984",
+   "content": "You put a brick 13 on I3: it went onto layer 1, on the baseplate."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_14218529136703254619",
+   "content": "You put a brick 17 on I5, long side left to right: it went onto layer 1, on the baseplate."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_14218529136703255350",
+   "content": "You put a brick 17 on I6, long side left to right: it went onto layer 1, on the baseplate."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_14218529136703256081",
+   "content": "You put a brick 2 on C3: it went onto layer 2, on a 4, a 8, a 1. Ada and Dev lent a hand."
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[t = 222.1s]\nMeanwhile:\n    49.6s  Dev (to everyone): \"I'm standing by Ben now! For Layer 1: brick 1 (4x10) at B8, brick 6 (1x8) at C2 is also heavy, brick 8 (1x6) at B2 turn 1.\"\n    98.7s  Dev (to you): \"Ben, Cleo and I are helping you now! First remove K3 and K5 on layer 2. Then place brick 1 at B8 (turn 0), brick 4 at C4 (turn 0), brick 8 at C3 (turn 0), brick 13 at I3, brick 15 at I5 (turn 1), brick 17 at J5 (turn 1), and brick 17 at J7 (turn 0) to fill Layer 1!\"\n    99.7s  Dev came over to lend you a hand, for up to 90 s.\n   107.9s  Ada (to everyone): \"It's a 5-layer pyramid! Layer 1 is 10x10 brown at B2-K11. Let's build Layer 1 brown first!\"\n   109.9s  Ada tried to lift a brick 8, but it wouldn't budge.\n   111.9s  Ada put a brick 17 on at J2, long side left to right: it's on layer 2.\n   118.2s  Ada took a brick 17 off the model at J2, layer 2.\n   119.5s  Ada moved brick 17 \u00d71 to the common pile.\n   127.1s  Ada (to you): \"Removed my J2 brick and put it back. Helping Ben now so we have extra hands for brick 1!\"\n   128.1s  Ada came over to lend you a hand, for up to 180 s.\n   138.5s  Cleo (to you): \"I'm still helping you lift, Ben! With me and Dev both helping, try placing Brick 1 at B8 and Brick 4 inside C3-J7. Note: I had placed Brick 11 at K3 earlier, so your Brick 17 at K3 landed on layer 2\u2014we'll need to remove K3 layer 2 and layer 1 so K3-K5 can be 1x3 (brick 15) and K6-K7 1x2 (brick 17).\"\n   169.7s  Dev (to Cleo, you, Ada): \"Cleo, re-call help on Ben since yours expired at 106s! That way all 3 of us are helping Ben lift Brick 1 (B8) and Brick 4 (C4). Also I mapped out Layers 2-5 completely once Layer 1 is done!\"\n   170.7s  Dev came over to lend you a hand, for up to 200 s.\nRight now: Ada: waiting; Cleo: thinking; Dev: thinking.\nModel: 12/36 bricks on. Common pile: 24 bricks. Your spot: empty. Lending a hand: Dev with you (until 370.7s), Ada with you (until 308.1s). Whiteboard: 0 note(s)."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "tool_calls": [
+    {
+     "extra_content": {
+      "google": {
+       "thought_signature": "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"
+      }
+     },
+     "function": {
+      "arguments": "{\"message\":\"Layer 1 and brick 2 are on! Now finishing Layer 2 and Layer 3 while you're helping me!\",\"to\":[]}",
+      "name": "say"
+     },
+     "id": "call_10743471924623030128",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"at\":\"C10\",\"turn\":0,\"on\":\"model\",\"brick\":\"5\"}",
+      "name": "place"
+     },
+     "id": "call_10743471924623030599",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"at\":\"C9\",\"turn\":0,\"on\":\"model\",\"brick\":\"7\"}",
+      "name": "place"
+     },
+     "id": "call_10743471924623031070",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":1,\"brick\":\"9\",\"on\":\"model\",\"at\":\"I7\"}",
+      "name": "place"
+     },
+     "id": "call_10743471924623031541",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":1,\"brick\":\"10\",\"at\":\"I3\",\"on\":\"model\"}",
+      "name": "place"
+     },
+     "id": "call_10743471924623032012",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":1,\"brick\":\"14\",\"on\":\"model\",\"at\":\"J3\"}",
+      "name": "place"
+     },
+     "id": "call_10743471924623028387",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":0,\"brick\":\"19\",\"on\":\"model\",\"at\":\"J6\"}",
+      "name": "place"
+     },
+     "id": "call_10743471924623028858",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":0,\"at\":\"D6\",\"brick\":\"3\",\"on\":\"model\"}",
+      "name": "place"
+     },
+     "id": "call_10743471924623029329",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"brick\":\"18\",\"turn\":0,\"on\":\"model\",\"at\":\"F4\"}",
+      "name": "place"
+     },
+     "id": "call_10743471924623029800",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"brick\":\"16\",\"turn\":0,\"at\":\"D4\",\"on\":\"model\"}",
+      "name": "place"
+     },
+     "id": "call_10743471924623030271",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":0,\"at\":\"H4\",\"on\":\"model\",\"brick\":\"16\"}",
+      "name": "place"
+     },
+     "id": "call_10743471924623030742",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":0,\"at\":\"D5\",\"brick\":\"14\",\"on\":\"model\"}",
+      "name": "place"
+     },
+     "id": "call_10743471924623031213",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"on\":\"model\",\"at\":\"G5\",\"brick\":\"14\",\"turn\":0}",
+      "name": "place"
+     },
+     "id": "call_10743471924623031684",
+     "type": "function"
+    }
+   ]
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_10743471924623030128",
+   "content": "Said."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_10743471924623030599",
+   "content": "You put a brick 5 on C10, long side left to right: it went onto layer 2, on a 1. Ada and Dev lent a hand."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_10743471924623031070",
+   "content": "You put a brick 7 on C9, long side left to right: it went onto layer 2, on a 1. Ada and Dev lent a hand."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_10743471924623031541",
+   "content": "You put a brick 9 on I7, long side front to back: it went onto layer 2, on a 15, a 1."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_10743471924623032012",
+   "content": "You put a brick 10 on I3, long side front to back: it went onto layer 2, on a 13, a 17, a 17."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_10743471924623028387",
+   "content": "You put a brick 14 on J3, long side front to back: it went onto layer 2, on a 13, a 17."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_10743471924623028858",
+   "content": "You put a brick 19 on J6: it went onto layer 2, on a 17."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_10743471924623029329",
+   "content": "You put a brick 3 on D6, long side left to right: it went onto layer 3, on a 2, a 7, a 10, a 9. Ada and Dev lent a hand."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_10743471924623029800",
+   "content": "You put a brick 18 on F4, long side left to right: it went onto layer 3, on a 2."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_10743471924623030271",
+   "content": "You put a brick 16 on D4, long side left to right: it went onto layer 3, on a 2."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_10743471924623030742",
+   "content": "You put a brick 16 on H4, long side left to right: it went onto layer 3, on a 2, a 10."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_10743471924623031213",
+   "content": "You put a brick 14 on D5, long side left to right: it went onto layer 3, on a 2."
+  },
+  {
+   "role": "tool",
+   "tool_call_id": "call_10743471924623031684",
+   "content": "You put a brick 14 on G5, long side left to right: it went onto layer 3, on a 2, a 10."
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[t = 303.6s]\nMeanwhile:\n   283.8s  Dev (to you): \"Great job Ben! With C3-H8 filled on Layer 2, you can finish Layer 2 with: brick 5 at C10 (turn 0), brick 7 at C9 (turn 0), brick 16 at I9 (turn 0), brick 9 at I3 (turn 1), and two brick 14s at I6 and J6 (turn 1). Then Layer 3: brick 3 at D6 (turn 0), black brick 18 at F4 (turn 0), brick 16s at D4 and H4 (turn 0), and two brick 14s at D5 and G5 (turn 0)!\"\n   285.0s  Ada came over to lend you a hand, for up to 200 s.\nRight now: Ada: waiting; Cleo: thinking; Dev: waiting.\nModel: 24/36 bricks on. Common pile: 12 bricks. Your spot: empty. Lending a hand: Dev with you (until 370.7s), Ada with you (until 485.0s). Whiteboard: 0 note(s)."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "tool_calls": [
+    {
+     "extra_content": {
+      "google": {
+       "thought_signature": "EswGCskGAWkUfRO8Xksx2cOqAmbYcfmjlWh7rCCOeYjSpE0owZxOJEQc3iOnsilQHiomEXKl1AOIIA/mEvq/solVoPjPApTwmgKq+YpSZ7ciB09w/JazfLAMQqMAr4pqmb4fFBhstAUNbXEwpPpMEXsJO67oPG+W3ttdOav43I0l03rRQN1lZA29TfV++nbrIyGT55AcT5A4uEWDgWHw4K8FWObb+jS4Q0A3fE5knu7mcnb7LyeSg+w4+gsz4dyIwi4YfMsAOSqUMSYEbyPDmPLecqmipwMa4bS4zkjmGInGAPbAF3gU3ce7Rgey7gPoKPe2DHxHOUUhUfKJbsNuv5VpwP+zsVPrxr5C7qXzyeAu9HTVJXtEAKsh1cVf43kqWpslxlzfofnGl38oG1Fpx62omrvxLkZpNsYFef9Ku/ONxe1sIyYNy4BVgYSFkBv/5rSLhZ/vXBnYyVzMDBl9s2eIQJZ9Yu1PD2K4/udXDhjbgGo+YQquUQ9hjDCASJ/sSAFPBo79VbxLxCoaMOoPq0ULjGw4JJgcm5o7+VOnVift0AXSnCmHtXmrxTjg96OPoZuhC73GCR8lUZDiEmb6fiwMOyX2a/V5RVD5QroTdxumwjhV0n0q17YeuRPGd/ph60rqKnBjpdor+pAfrT56hskwJD2Dzky+bwhQGzM25rY/i9ScfOi5u64Q+iJaiTwJW+FHni4tLvSy6RZLuYUPr/kJffmsuveHe+EvxVwNymjp+1x96pmF7eV+rOMXpF59z+ArR7TuxcRCHN8V4ldjNPvciS4BjC30sEdmwWlCvhs8opGjBLUfT2ct8Xr8v2qD2HgvVVcqqbF5CHAqSy0RCwfGcIjNJ6L2xcVEwqt8cwBT09ACePqETE8T2e9XxlvRKdlN0EgUE7hEcrqwnFa54GzQ7byRBafGi1QcJt2hFVeo8J3QldkjOM8q/EyBdo3Ci4w4kXTjeurKJNATwV+JGCHBthX31V8s5zIFsvbAkoFjX/fjE1QyjB1BPJeWLUMXB638SuCAjxfizA/P3QohADz1GtZ28SWoOG3hl26AuorftKdoYuQR3INUhTh29nAAVhfwnKsAu5mLbFgDN9CVvmsJ/PV/MOrIP1BTbN54SA=="
+      }
+     },
+     "function": {
+      "arguments": "{\"message\":\"Layers 1, 2, and 3 are done! Finishing Layers 4 and 5 now!\",\"to\":[]}",
+      "name": "say"
+     },
+     "id": "call_10885878537240963474",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"on\":\"model\",\"at\":\"E5\",\"turn\":0,\"brick\":\"14\"}",
+      "name": "place"
+     },
+     "id": "call_10885878537240961923",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":0,\"brick\":\"19\",\"at\":\"H5\",\"on\":\"model\"}",
+      "name": "place"
+     },
+     "id": "call_10885878537240964468",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"brick\":\"16\",\"turn\":0,\"on\":\"model\",\"at\":\"E6\"}",
+      "name": "place"
+     },
+     "id": "call_10885878537240962917",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"on\":\"model\",\"at\":\"G6\",\"turn\":0,\"brick\":\"16\"}",
+      "name": "place"
+     },
+     "id": "call_10885878537240961366",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"at\":\"E7\",\"on\":\"model\",\"brick\":\"16\",\"turn\":0}",
+      "name": "place"
+     },
+     "id": "call_10885878537240963911",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"at\":\"G7\",\"brick\":\"19\",\"on\":\"model\",\"turn\":0}",
+      "name": "place"
+     },
+     "id": "call_10885878537240962360",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":0,\"brick\":\"19\",\"at\":\"H7\",\"on\":\"model\"}",
+      "name": "place"
+     },
+     "id": "call_10885878537240964905",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"brick\":\"19\",\"turn\":0,\"on\":\"model\",\"at\":\"E8\"}",
+      "name": "place"
+     },
+     "id": "call_10885878537240963354",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":0,\"brick\":\"19\",\"on\":\"model\",\"at\":\"F8\"}",
+      "name": "place"
+     },
+     "id": "call_10885878537240961803",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"turn\":0,\"on\":\"model\",\"brick\":\"19\",\"at\":\"G8\"}",
+      "name": "place"
+     },
+     "id": "call_10885878537240964348",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"brick\":\"19\",\"turn\":0,\"on\":\"model\",\"at\":\"H8\"}",
+      "name": "place"
+     },
+     "id": "call_10885878537240962797",
+     "type": "function"
+    },
+    {
+     "function": {
+      "arguments": "{\"at\":\"F6\",\"on\":\"model\",\"brick\":\"12\",\"turn\":0}",
+      "name": "place"
+     },
+     "id": "call_10885878537240961246",
+     "type": "function"
+    }
+   ]
+  }
+ ]
+}

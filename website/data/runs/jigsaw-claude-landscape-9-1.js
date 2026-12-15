@@ -1,0 +1,1 @@
+CBRun({"id":"jigsaw-claude-landscape-9-1","tEnd":83.5,"agents":["Ada"],"lines":[[59.2,0,"a","place(P08, r0c0)"],[61.2,0,"a","place(P01, r0c1)"],[63.2,0,"a","place(P02, r0c2)"],[65.2,0,"a","place(P03, r1c0)"],[67.2,0,"a","place(P06, r1c1)"],[69.2,0,"a","place(P05, r1c2)"],[71.2,0,"a","place(P09, r2c2)"],[81.5,0,"a","place(P07, r2c0)"],[83.5,0,"a","place(P04, r2c1)"]]});

@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play a seat</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --surface-2: #f3f2ee;
+  --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --ring: rgba(11,11,11,0.10);
+  --accent: #2a78d6; --good-text: #006300; --critical: #d03b3b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --surface-2: #232321;
+    --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --ring: rgba(255,255,255,0.10); --accent: #3987e5; --good-text: #0ca30c;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --surface-2: #232321;
+  --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --ring: rgba(255,255,255,0.10); --accent: #3987e5; --good-text: #0ca30c;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+button, select, input, textarea { font: inherit; color: inherit; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 14px; }
+.muted { color: var(--muted); }
+.top { padding: 14px 16px; display: grid; gap: 8px; }
+.title-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 14px; margin: 0 0 10px; }
+.status { font-weight: 600; display: inline-flex; align-items: center; gap: 7px; }
+.status.mine { color: var(--good-text); }
+.status.over { color: var(--critical); }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; display: inline-block; }
+.status.mine .dot { animation: blink 1.2s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .status.mine .dot { animation: none; } }
+.timer { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.spacer { flex: 1; }
+details summary { cursor: pointer; color: var(--ink-2); }
+pre, .text { white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0; }
+.layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+.feed-card { padding: 12px 14px; height: min(80vh, 900px); overflow: auto; }
+.item { border: 1px solid var(--grid); border-radius: 10px; padding: 8px 10px; margin: 0 0 10px; }
+.item.told { border-left: 4px solid var(--muted); }
+.item.did { border-left: 4px solid var(--accent); background: var(--surface-2); }
+.item .head { font-size: 12.5px; color: var(--ink-2); margin-bottom: 4px; }
+.result { margin: 6px 0; padding-left: 10px; border-left: 2px solid var(--grid); }
+.result.err { border-left-color: var(--critical); }
+.call { font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.call b { font-weight: 700; }
+.img { display: block; max-width: 100%; border-radius: 6px; margin: 6px 0; cursor: zoom-in; border: 1px solid var(--ring); }
+.composer { padding: 12px 14px; position: sticky; top: 16px; display: grid; gap: 10px; }
+.field { display: grid; gap: 3px; }
+.field label { font-size: 12px; color: var(--ink-2); }
+.field .hint { font-size: 11.5px; color: var(--muted); }
+input, select, textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--ring); border-radius: 8px; background: var(--surface-2); }
+.btn { border: 1px solid var(--ring); background: var(--surface-2); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.btn.primary { background: var(--ink); color: var(--surface); border-color: transparent; font-weight: 600; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+ol.queue { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+ol.queue li { font: 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+ol.queue button { margin-left: 6px; border: 0; background: none; color: var(--critical); cursor: pointer; }
+.msg { min-height: 1.4em; color: var(--ink-2); }
+.msg.err { color: var(--critical); }
+.lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: grid; place-items: center; z-index: 100; cursor: zoom-out; padding: 16px; }
+.lightbox img { max-width: 100%; max-height: 100%; border-radius: 6px; background: #fff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="card top">
+    <div class="title-row">
+      <h1 id="who">You are …</h1>
+      <span id="status" class="status"><span class="dot"></span><span id="status-text">Connecting…</span></span>
+      <span id="timer" class="timer"></span>
+      <span class="spacer"></span>
+      <span id="clock" class="muted"></span>
+    </div>
+    <details><summary>Your briefing: exactly the system prompt an agent in this seat gets</summary><pre id="system"></pre></details>
+  </header>
+  <main class="layout">
+    <section class="card feed-card" aria-label="What you've been told">
+      <h2>What you've been told, and what you did</h2>
+      <div id="feed"></div>
+    </section>
+    <aside class="card composer" aria-label="Your move">
+      <h2>Your move</h2>
+      <div class="field"><label for="tool">Action</label><select id="tool"></select><div id="tool-desc" class="hint"></div></div>
+      <div id="args"></div>
+      <div class="row"><button id="add" class="btn">Add to my move</button><span class="muted">or press Enter</span></div>
+      <ol id="queue" class="queue"></ol>
+      <div class="row"><button id="act" class="btn primary" disabled>Act</button><button id="clear" class="btn">Clear</button></div>
+      <div id="msg" class="msg" role="status"></div>
+      <div class="hint muted">Your actions happen one after another. The time you spend deciding is your thinking time: the table keeps going meanwhile.</div>
+    </aside>
+  </main>
+</div>
+<script>
+const CONFIG = /*__PLAY_CONFIG__*/null;
+(function () {
+  "use strict";
+  const $ = s => document.querySelector(s);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const fmtArgs = args => Object.entries(args || {}).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(", ");
+  const base = `/play/${encodeURIComponent(CONFIG.name)}`;
+  document.title = `Playing ${CONFIG.name}`;
+  $("#who").textContent = `You are ${CONFIG.name}`;
+  $("#system").textContent = CONFIG.system;
+
+  // ---- composing a move -----------------------------------------------------------------------
+  const tools = CONFIG.tools, queue = [];
+  for (const t of tools) { const o = el("option", null, t.name); o.value = t.name; $("#tool").append(o); }
+  const toolOf = name => tools.find(t => t.name === name);
+  function buildArgs() {
+    const t = toolOf($("#tool").value), box = $("#args");
+    $("#tool-desc").textContent = t.description;
+    box.textContent = "";
+    for (const [key, sch] of Object.entries(t.input_schema.properties || {})) {
+      const f = el("div", "field"), id = `arg-${key}`;
+      const lab = el("label", null, key); lab.htmlFor = id; f.append(lab);
+      let input;
+      if (sch.enum) {
+        input = el("select");
+        for (const v of sch.enum) { const o = el("option", null, String(v)); o.value = String(v); input.append(o); }
+      } else if (sch.type === "array") {
+        input = el("input"); input.placeholder = key === "to" ? "names (blank = everyone)" : "e.g. P03, P07";
+      } else if (sch.type === "integer" || sch.type === "number") {
+        input = el("input"); input.type = "number"; input.step = sch.type === "integer" ? "1" : "any";
+      } else if (key === "message" || key === "text") {
+        input = el("textarea"); input.rows = 2;
+      } else {
+        input = el("input");
+      }
+      input.id = id; input.dataset.key = key;
+      if (sch.description) f.append(el("div", "hint", sch.description));
+      f.append(input); box.append(f);
+    }
+  }
+  function readArgs() {
+    const t = toolOf($("#tool").value), args = {};
+    for (const [key, sch] of Object.entries(t.input_schema.properties || {})) {
+      const raw = $(`#arg-${key}`).value.trim();
+      if (sch.type === "array") args[key] = raw ? raw.split(/[\s,]+/).filter(Boolean) : [];
+      else if (sch.type === "integer") args[key] = raw === "" ? null : parseInt(raw, 10);
+      else if (sch.type === "number") args[key] = raw === "" ? null : Number(raw);
+      else args[key] = raw;
+    }
+    return args;
+  }
+  function renderQueue() {
+    const q = $("#queue"); q.textContent = "";
+    queue.forEach((a, i) => {
+      const li = el("li"); li.append(el("b", null, a.name), document.createTextNode(`(${fmtArgs(a.args)})`));
+      const x = el("button", null, "✕"); x.setAttribute("aria-label", "Remove"); x.addEventListener("click", () => { queue.splice(i, 1); renderQueue(); });
+      li.append(x); q.append(li);
+    });
+    $("#act").disabled = !(state.waiting && queue.length);
+  }
+  function add() {
+    const args = readArgs();
+    const missing = Object.entries(args).filter(([, v]) => v === null || (typeof v === "number" && isNaN(v))).map(([k]) => k);
+    if (missing.length) { say(`Fill in ${missing.join(", ")}.`, true); return; }
+    queue.push({ name: $("#tool").value, args }); renderQueue(); say("");
+    for (const i of document.querySelectorAll("#args input, #args textarea")) i.value = "";
+  }
+  function say(text, bad) { const m = $("#msg"); m.textContent = text; m.classList.toggle("err", !!bad); }
+  $("#tool").addEventListener("change", buildArgs);
+  $("#add").addEventListener("click", add);
+  $("#args").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); add(); } });
+  $("#clear").addEventListener("click", () => { queue.length = 0; renderQueue(); });
+  $("#act").addEventListener("click", async () => {
+    if (!queue.length) return;
+    $("#act").disabled = true;
+    try {
+      const r = await fetch(`${base}/act`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ actions: queue }) });
+      const out = await r.json();
+      if (out.error) { say(out.error, true); renderQueue(); return; }
+      queue.length = 0; renderQueue(); say("Done. It's happening now, and the table keeps going.");
+    } catch (e) { say("Couldn't reach the run. Is it still going?", true); renderQueue(); }
+  });
+  buildArgs();
+
+  // ---- what you've been told --------------------------------------------------------------------
+  function partEl(p) {
+    if (p.text != null) return el("div", "text", p.text);
+    const img = el("img", "img"); img.src = "/" + p.image; img.loading = "lazy";
+    img.alt = `An image you were shown${p.size ? `, ${p.size.join("×")} px` : ""}`;
+    img.addEventListener("click", () => {
+      const lb = el("div", "lightbox"); const big = el("img"); big.src = img.src; big.alt = img.alt; lb.append(big);
+      lb.addEventListener("click", () => lb.remove()); document.body.append(lb);
+    });
+    return img;
+  }
+  function itemEl(it) {
+    const box = el("div", `item ${it.kind}`);
+    if (it.kind === "told") {
+      box.append(el("div", "head", `Told at ${it.t.toFixed(1)} s on the table's clock`));
+      for (const r of it.results || []) {
+        const res = el("div", "result" + (r.error ? " err" : ""));
+        const c = el("div", "call"); c.append(document.createTextNode("↳ "), el("b", null, r.call ? r.call.name : "result"), document.createTextNode(r.call ? `(${fmtArgs(r.call.args)})` : ""));
+        res.append(c);
+        for (const p of r.parts || []) res.append(partEl(p));
+        box.append(res);
+      }
+      for (const p of it.parts || []) box.append(partEl(p));
+    } else {
+      box.append(el("div", "head", `You thought for ${it.think_s} s, then:`));
+      const ol = el("ol", "queue");
+      for (const c of it.calls) { const li = el("li"); li.append(el("b", null, c.name), document.createTextNode(`(${fmtArgs(c.args)})`)); ol.append(li); }
+      box.append(ol);
+    }
+    return box;
+  }
+
+  // ---- keeping up with the run ----------------------------------------------------------------
+  const state = { n: 0, waiting: false, since: null, offset: 0, done: null };
+  function status() {
+    const s = $("#status"), txt = $("#status-text");
+    s.classList.toggle("mine", state.waiting && !state.done);
+    s.classList.toggle("over", !!state.done);
+    txt.textContent = state.done ? `The run is over (${String(state.done).replace(/_/g, " ")})` : state.waiting ? "Your move" : state.n ? "Doing it… the table keeps going" : "Waiting for the start…";
+    $("#act").disabled = !(state.waiting && queue.length) || !!state.done;
+  }
+  setInterval(() => {  // how long you've been thinking (your thinking time on the table's clock)
+    $("#timer").textContent = state.waiting && state.since ? `thinking for ${Math.max(0, Date.now() / 1000 + state.offset - state.since).toFixed(0)} s` : "";
+  }, 250);
+  async function poll() {
+    try {
+      const r = await fetch(`${base}/state?since=${state.n}`, { cache: "no-store" });
+      const s = await r.json();
+      if (state.game && s.game !== state.game) { location.reload(); return; }  // a new game started: start fresh
+      state.game = s.game;
+      state.offset = s.now - Date.now() / 1000;
+      const feed = $("#feed"), stick = feed.parentElement;
+      const atBottom = stick.scrollHeight - stick.scrollTop - stick.clientHeight < 80;
+      for (const it of s.feed) feed.append(itemEl(it));
+      if (s.feed.length && (atBottom || s.waiting)) stick.scrollTop = stick.scrollHeight;
+      Object.assign(state, { n: s.n, waiting: s.waiting, since: s.since, done: s.done });
+      $("#clock").textContent = `table clock: ${s.t.toFixed(1)} s at your last look`;
+      status();
+    } catch (e) { $("#status-text").textContent = "Lost the connection to the run"; }
+    setTimeout(poll, state.done ? 5000 : 700);
+  }
+  poll();
+})();
+</script>
+</body>
+</html>
